@@ -9,7 +9,8 @@
 
 use keylume_core::catalog;
 use keylume_core::model::{Lighting, Rgb};
-use keylume_core::transport::{self, Keyboard};
+use keylume_core::driver::KeyboardSession;
+use keylume_core::transport;
 use keylume_core::CoreError;
 
 struct Args {
@@ -60,10 +61,10 @@ fn parse_args() -> Result<Args, String> {
     Ok(args)
 }
 
-fn open(explicit: Option<&str>) -> Result<Keyboard, CoreError> {
+fn open(explicit: Option<&str>) -> Result<Box<dyn KeyboardSession>, CoreError> {
     match explicit {
-        Some(key) => Keyboard::open(key),
-        None => Keyboard::open(&transport::first_writable_key()?),
+        Some(key) => transport::open(key),
+        None => transport::open(&transport::first_writable_key()?),
     }
 }
 

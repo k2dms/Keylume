@@ -10,6 +10,7 @@ import {
   clampSpeed,
   hexToRgb,
   lightingFromSnapshot,
+  protocolFor,
   rgbToHex,
   type CatalogSnapshot,
   type DetectedDevice,
@@ -146,6 +147,8 @@ export default function App() {
   const layoutId = resolveLayoutId(device, catalog, layoutChoice);
   const layout = catalog && layoutId ? catalog.layouts[layoutId] ?? null : null;
   const pickerIds = device && catalog ? layoutChoicesFor(device, catalog) : [];
+  const protocol = protocolFor(catalog, device as DetectedDevice | null);
+  const availableEffects = protocol?.effects ?? catalog?.effects ?? [];
   const showPicker = Boolean(device && catalog && needsLayoutPicker(device, catalog));
 
   useEffect(() => {
@@ -165,11 +168,14 @@ export default function App() {
         if (!alive) return;
         setSnapshot(state);
         setOriginalReady(true);
+        const supported = (mode: number) =>
+          protocol ? protocol.effects.some((item) => item.id === mode) : mode >= 1 && mode <= EFFECT_COUNT;
         setDraft((prev) => {
-          const fallbackMode = prev.mode >= 1 && prev.mode <= EFFECT_COUNT ? prev.mode : 11;
-          return lightingFromSnapshot(state, prev.color, fallbackMode, prev.brightness, prev.speed);
+          const fallbackMode = supported(prev.mode) ? prev.mode : 11;
+          return lightingFromSnapshot(state, prev.color, fallbackMode, prev.brightness, prev.speed, protocol?.effects);
         });
-        if (state.mode >= 1 && state.mode <= EFFECT_COUNT) setLastMode(state.mode);
+        if (supported(state.mode)) setLastMode(state.mode);
+        else if (protocol) setLastMode((prev) => (supported(prev) ? prev : 11));
         setStatus(null);
       })
       .catch((error) => {
@@ -190,14 +196,15 @@ export default function App() {
     setHexText(rgbToHex(draft.color));
   }, [draft.color]);
 
-  const effect = draft.mode >= 1 ? catalog?.effects.find((item) => item.id === draft.mode) ?? null : null;
+  const effect = draft.mode >= 1 ? availableEffects.find((item) => item.id === draft.mode) ?? null : null;
+  const unsupportedEffect = Boolean(protocol) && draft.mode !== OFF_MODE && effect === null;
   const powerOn = draft.mode !== OFF_MODE;
   const speedAvailable = !effect || effect.speed;
   const colorAvailable = !effect || effect.color;
   const busy = task !== null;
   const layoutReady = !device?.needsLayoutChoice || layoutConfirmed;
   const editing = Boolean(deviceKey) && controllable && Boolean(layout) && task === null;
-  const ready = editing && layoutReady;
+  const ready = editing && layoutReady && !unsupportedEffect;
   const deviceName = device ? userFacingDeviceName(device, catalog, layoutConfirmed ? layoutId : null) : null;
   const pickerValue = device?.needsLayoutChoice && !layoutConfirmed ? "" : (layoutId ?? "");
 
@@ -211,7 +218,14 @@ export default function App() {
   const togglePower = () => {
     setDraft((prev) => ({
       ...prev,
-      mode: prev.mode === OFF_MODE ? (lastMode >= 1 && lastMode <= EFFECT_COUNT ? lastMode : 11) : OFF_MODE,
+      mode:
+        prev.mode === OFF_MODE
+          ? (lastMode >= 1 &&
+              lastMode <= EFFECT_COUNT &&
+              (!protocol || protocol.effects.some((item) => item.id === lastMode))
+              ? lastMode
+              : 11)
+          : OFF_MODE,
     }));
   };
 
@@ -250,16 +264,27 @@ export default function App() {
     try {
       const result = await api.restore(deviceKey);
       setSnapshot(result.state);
-      if (result.state.mode >= 1 && result.state.mode <= EFFECT_COUNT) setLastMode(result.state.mode);
+      const supported = (mode: number) =>
+        protocol ? protocol.effects.some((item) => item.id === mode) : mode >= 1 && mode <= EFFECT_COUNT;
+      if (supported(result.state.mode)) setLastMode(result.state.mode);
       setDraft((prev) => {
-        const fallbackMode = prev.mode >= 1 && prev.mode <= EFFECT_COUNT ? prev.mode : 11;
-        return lightingFromSnapshot(result.state, VENDOR_RED, fallbackMode, prev.brightness, prev.speed);
+        const fallbackMode = supported(prev.mode) ? prev.mode : 11;
+        return lightingFromSnapshot(
+          result.state,
+          protocol?.restoresColor ? prev.color : VENDOR_RED,
+          fallbackMode,
+          prev.brightness,
+          prev.speed,
+          protocol?.effects,
+        );
       });
       setStatus(
         result.verified
           ? {
               kind: "ok",
-              text: "Исходный режим возвращён. Базовый цвет сброшен на красный: клавиатура его не сообщает.",
+              text: protocol?.restoresColor
+                ? "Исходный режим и цвета клавиатуры возвращены."
+                : "Исходный режим возвращён. Базовый цвет сброшен на красный: клавиатура его не сообщает.",
             }
           : { kind: "warn", text: "Исходный режим отправлен, но клавиатура показала другое состояние." },
       );
@@ -319,11 +344,20 @@ export default function App() {
     const saved = profiles.slots[slot - 1];
     if (!saved) return;
     setDraft(saved);
-    if (saved.mode >= 1) setLastMode(saved.mode);
-    setStatus({
-      kind: "info",
-      text: `Слот ${slot} загружен в панель. Нажмите «Применить», чтобы отправить его на клавиатуру.`,
-    });
+    const unsupported =
+      Boolean(protocol) && saved.mode !== OFF_MODE && !availableEffects.some((item) => item.id === saved.mode);
+    if (saved.mode >= 1 && !unsupported) setLastMode(saved.mode);
+    setStatus(
+      unsupported
+        ? {
+            kind: "warn",
+            text: `Слот ${slot} содержит эффект, которого нет у этой клавиатуры. Выберите другой эффект.`,
+          }
+        : {
+            kind: "info",
+            text: `Слот ${slot} загружен в панель. Нажмите «Применить», чтобы отправить его на клавиатуру.`,
+          },
+    );
   };
 
   useEffect(() => {
@@ -553,7 +587,9 @@ export default function App() {
                   {support === "experimental" && device.needsLayoutChoice && !layoutConfirmed
                     ? "Модель ещё не проверена, и Keylume не может отличить её от соседних. Выберите раскладку, затем нажмите «Применить». Сначала попробуйте малую яркость."
                     : support === "experimental"
-                      ? "Эта модель из того же семейства, но ещё не проверена. Сначала попробуйте на малой яркости."
+                      ? protocol?.fixedLayout
+                        ? "Модель определена автоматически. Поддержка этой модели пробная: на устройстве она ещё не проверялась. Сначала попробуйте на малой яркости."
+                        : "Эта модель из того же семейства, но ещё не проверена. Сначала попробуйте на малой яркости."
                       : "Keylume не может отличить модель. Выберите раскладку клавиатуры, затем нажмите «Применить»."}
                 </p>
               ) : null}
@@ -726,11 +762,15 @@ export default function App() {
                     Эффект
                   </h2>
                   <span className="section-value">
-                    {powerOn ? `выбран ${draft.mode}-й из ${EFFECT_COUNT}` : "не выбран"}
+                    {powerOn
+                      ? unsupportedEffect
+                        ? "эффект не поддерживается"
+                        : `выбран ${draft.mode}-й из ${protocol ? availableEffects.length : EFFECT_COUNT}`
+                      : "не выбран"}
                   </span>
                 </div>
                 <div className="effect-list" role="listbox" aria-labelledby="effects-label" onKeyDown={listboxKeys}>
-                  {catalog.effects.map((item) => {
+                  {availableEffects.map((item) => {
                     const selected = draft.mode === item.id;
                     return (
                       <button

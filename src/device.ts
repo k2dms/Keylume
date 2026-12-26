@@ -1,4 +1,4 @@
-import type { CatalogDevice, CatalogSnapshot, DetectedDevice, SupportTier } from "./api";
+import { protocolFor, type CatalogDevice, type CatalogSnapshot, type DetectedDevice, type SupportTier } from "./api";
 
 const USB_ID = /\b[0-9a-f]{4}:[0-9a-f]{4}\b/i;
 const HID_JARGON = /0x[0-9a-f]+|hid#|\\\\[?]\\hid|usage[_\s-]?page/i;
@@ -126,7 +126,8 @@ export function resolveLayoutId(
 ): string | null {
   if (!catalog || !device) return null;
   const layouts = catalogLayouts(catalog);
-  if (chosen && layouts[chosen]) return chosen;
+  const fixed = protocolFor(catalog, device as DetectedDevice)?.fixedLayout ?? false;
+  if (chosen && layouts[chosen] && (!fixed || device.layoutChoices?.includes(chosen))) return chosen;
   if (device.layoutId && layouts[device.layoutId]) return device.layoutId;
   const choices = layoutChoicesFor(device, catalog);
   if (choices.length === 1) return choices[0];

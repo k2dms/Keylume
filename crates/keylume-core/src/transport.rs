@@ -1,9 +1,8 @@
-//! HID transport for Sinowealth 258a:0049 keyboards and catalog-only families.
+//! HID transport and registry of keyboard protocol drivers.
 //!
-//! Writable boards expose vendor-page (`0xFF00`) collections. Keylume probes those
-//! collections, then confirms the report 5/6 handshake and a `06 83 b6` state frame
-//! before any lighting write. Other known VID/PID pairs are listed as recognized
-//! but unsupported and are never opened for writes.
+//! Each registered driver selects its own HID collections and opens a
+//! [`KeyboardSession`]. Other known VID/PID pairs are listed as recognized
+//! but unsupported and are never opened.
 
 use std::collections::BTreeMap;
 use std::ffi::CString;
@@ -14,11 +13,13 @@ use hidapi::{HidApi, HidDevice};
 
 use crate::catalog::{
     self, default_layout_id, family_name, is_writable_family, layout_choices_for, protocol_family,
-    usb_support, SCAN_IDS,
+    SCAN_IDS,
 };
+use crate::driver::{KeyboardSession, LayoutPolicy, ProtocolSpec, SPEC_0049, SPEC_010C};
 use crate::error::CoreError;
 use crate::model::{ApplyResult, DetectedDevice, DeviceSnapshot, Lighting, Rgb, SupportTier};
 use crate::protocol::*;
+use crate::protocol_010c::{FeatureIo, Session010c};
 
 const VENDOR_PAGE: u16 = 0xFF00;
 const SEND_ATTEMPTS: u32 = 4;
@@ -80,13 +81,27 @@ pub fn instance_key(vid: u16, pid: u16, path: &str) -> String {
     format!("{vid:04x}:{pid:04x}/{instance}")
 }
 
+fn unsupported(vid: u16, pid: u16) -> CoreError {
+    CoreError::Unsupported(format!(
+        "клавиатура {vid:04x}:{pid:04x} распознана, но запись для этого семейства закрыта"
+    ))
+}
+
+/// Refuses USB ids that have no registered protocol driver.
 pub fn refuse_unwritable(vid: u16, pid: u16) -> Result<(), CoreError> {
     if is_writable_family(vid, pid) {
         Ok(())
     } else {
-        Err(CoreError::Unsupported(format!(
-            "клавиатура {vid:04x}:{pid:04x} распознана, но запись для этого семейства закрыта"
-        )))
+        Err(unsupported(vid, pid))
+    }
+}
+
+/// The original [`Keyboard`] implementation only speaks the 258a:0049 protocol.
+fn refuse_non_0049(vid: u16, pid: u16) -> Result<(), CoreError> {
+    if SPEC_0049.usb_ids.contains(&(vid, pid)) {
+        Ok(())
+    } else {
+        Err(unsupported(vid, pid))
     }
 }
 
@@ -96,33 +111,160 @@ fn parse_key(key: &str) -> Option<(u16, u16)> {
     Some((u16::from_str_radix(vid, 16).ok()?, u16::from_str_radix(pid, 16).ok()?))
 }
 
-#[derive(Clone)]
-struct HidIface {
-    key: String,
-    path: String,
-    product: String,
-    vid: u16,
-    pid: u16,
-    vendor_page: bool,
+/// One enumerated HID collection.
+#[derive(Clone, Debug)]
+pub struct HidInterface {
+    pub key: String,
+    pub path: String,
+    pub product: String,
+    pub vid: u16,
+    pub pid: u16,
+    pub usage_page: u16,
+    pub usage: u16,
+    pub interface_number: i32,
 }
 
-fn scan_interfaces(api: &HidApi) -> Vec<HidIface> {
+fn scan_interfaces(api: &HidApi) -> Vec<HidInterface> {
     api.device_list()
-        .filter(|info| SCAN_IDS.iter().any(|&(vid, pid)| info.vendor_id() == vid && info.product_id() == pid))
+        .filter(|info| {
+            let ids = (info.vendor_id(), info.product_id());
+            SCAN_IDS.contains(&ids) || is_writable_family(ids.0, ids.1)
+        })
         .map(|info| {
             let path = info.path().to_string_lossy().into_owned();
             let vid = info.vendor_id();
             let pid = info.product_id();
-            HidIface {
+            HidInterface {
                 key: instance_key(vid, pid, &path),
                 path,
                 product: info.product_string().unwrap_or("Gaming Keyboard").to_string(),
                 vid,
                 pid,
-                vendor_page: info.usage_page() == VENDOR_PAGE,
+                usage_page: info.usage_page(),
+                usage: info.usage(),
+                interface_number: info.interface_number(),
             }
         })
         .collect()
+}
+
+/// A protocol driver. Register a new implementation in [`DRIVERS`] together with
+/// its [`ProtocolSpec`] in [`crate::driver::PROTOCOLS`].
+pub trait KeyboardDriver: Sync {
+    fn spec(&self) -> &'static ProtocolSpec;
+
+    /// Whether this collection may be used to control the keyboard.
+    fn accepts_interface(&self, interface: &HidInterface) -> bool;
+
+    fn open(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError>;
+
+    /// Opens a keyboard during scanning and checks that its state can be read.
+    fn probe(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+        let mut session = self.open(api, key)?;
+        session.read()?;
+        Ok(session)
+    }
+}
+
+struct Driver0049;
+struct Driver010c;
+
+pub static DRIVERS: &[&dyn KeyboardDriver] = &[&Driver0049, &Driver010c];
+
+fn select_driver<'a>(
+    drivers: &[&'a dyn KeyboardDriver],
+    vid: u16,
+    pid: u16,
+) -> Result<usize, CoreError> {
+    let mut matches = drivers
+        .iter()
+        .enumerate()
+        .filter(|(_, d)| d.spec().usb_ids.contains(&(vid, pid)))
+        .map(|(i, _)| i);
+    let first = matches.next().ok_or_else(|| unsupported(vid, pid))?;
+    if matches.next().is_some() {
+        return Err(unsupported(vid, pid));
+    }
+    Ok(first)
+}
+
+impl KeyboardDriver for Driver0049 {
+    fn spec(&self) -> &'static ProtocolSpec {
+        &SPEC_0049
+    }
+
+    fn accepts_interface(&self, interface: &HidInterface) -> bool {
+        interface.usage_page == VENDOR_PAGE
+    }
+
+    fn open(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+        Ok(Box::new(Keyboard::open_with_api(api, key)?))
+    }
+
+    fn probe(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+        // Preserve the original 0049 scan sequence.
+        locate_channels(api, key).ok_or(CoreError::NotFound)?;
+        let mut session = self.open(api, key)?;
+        session.read()?;
+        Ok(session)
+    }
+}
+
+impl FeatureIo for HidDevice {
+    fn send(&mut self, frame: &[u8]) -> Result<(), CoreError> {
+        crate::protocol_010c::assert_safe_write(frame)?;
+        let mut last = String::new();
+        for attempt in 0..3 {
+            match self.send_feature_report(frame) {
+                Ok(_) => return Ok(()),
+                Err(error) => {
+                    last = error.to_string();
+                    if attempt + 1 < 3 {
+                        sleep(Duration::from_millis(70));
+                    }
+                }
+            }
+        }
+        Err(CoreError::Hid(last))
+    }
+
+    fn receive(&mut self, buffer: &mut [u8]) -> Result<usize, CoreError> {
+        self.get_feature_report(buffer).map_err(hid_error)
+    }
+
+    fn wait(&mut self, duration: Duration) {
+        sleep(duration);
+    }
+}
+
+impl KeyboardDriver for Driver010c {
+    fn spec(&self) -> &'static ProtocolSpec {
+        &SPEC_010C
+    }
+
+    fn accepts_interface(&self, interface: &HidInterface) -> bool {
+        interface.usage_page == VENDOR_PAGE && interface.usage == 1
+    }
+
+    fn open(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+        let (vid, pid) = parse_key(key).ok_or(CoreError::NotFound)?;
+        if !self.spec().usb_ids.contains(&(vid, pid)) {
+            return Err(unsupported(vid, pid));
+        }
+        let mut last = CoreError::NotFound;
+        for interface in scan_interfaces(api)
+            .into_iter()
+            .filter(|d| d.key == key && d.vid == vid && d.pid == pid && self.accepts_interface(d))
+        {
+            let result = open_path(api, &interface.path)
+                .and_then(|handle| Session010c::connect(key.to_string(), handle));
+            match result {
+                Ok(session) => return Ok(Box::new(session)),
+                Err(error) => last = error,
+            }
+        }
+        Err(last)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -132,9 +274,9 @@ struct Channels {
 }
 
 fn locate_channels(api: &HidApi, key: &str) -> Option<Channels> {
-    let devices: Vec<HidIface> = scan_interfaces(api)
+    let devices: Vec<HidInterface> = scan_interfaces(api)
         .into_iter()
-        .filter(|d| d.key == key && d.vendor_page)
+        .filter(|d| d.key == key && d.usage_page == VENDOR_PAGE)
         .collect();
     if devices.is_empty() {
         return None;
@@ -164,7 +306,7 @@ fn locate_channels(api: &HidApi, key: &str) -> Option<Channels> {
     }
     let cmd = cmd?;
 
-    let others: Vec<&HidIface> = devices.iter().filter(|d| d.path != cmd).collect();
+    let others: Vec<&HidInterface> = devices.iter().filter(|d| d.path != cmd).collect();
     for round in 0..DATA_PROBE_ROUNDS {
         for device in &others {
             let Ok(handle) = open_path(api, &device.path) else {
@@ -216,11 +358,7 @@ fn detected(
             format!("Клавиатура {family} (только список)")
         },
         layout_id,
-        verified_profile: if writable {
-            "258a:0049".to_string()
-        } else {
-            family.clone()
-        },
+        verified_profile: family.clone(),
         support,
         layout_choices: choices,
         needs_layout_choice,
@@ -238,62 +376,104 @@ fn detected(
     }
 }
 
-fn handshake_0049(api: &HidApi, key: &str) -> bool {
-    let Ok(mut keyboard) = Keyboard::open_with_api(api, key) else {
-        return false;
-    };
-    keyboard.read().is_ok()
-}
-
-/// Lists connected keyboards. Writable 258a:0049 boards come first.
+/// Lists connected keyboards. Writable boards come first.
 ///
 /// A composite keyboard exposes several HID interfaces with different instance IDs.
-/// Writable detection therefore groups only vendor-page collections; leftover
+/// Writable detection therefore groups only control collections; leftover
 /// boot/keyboard interfaces of the same board are not reported as a second device.
 pub fn scan() -> Result<Vec<DetectedDevice>, CoreError> {
     let api = HidApi::new().map_err(hid_error)?;
     let interfaces = scan_interfaces(&api);
+    Ok(scan_with(&interfaces, DRIVERS, |driver, key| driver.probe(&api, key)))
+}
 
+fn scan_with(
+    interfaces: &[HidInterface],
+    drivers: &[&dyn KeyboardDriver],
+    mut probe: impl FnMut(&dyn KeyboardDriver, &str) -> Result<Box<dyn KeyboardSession>, CoreError>,
+) -> Vec<DetectedDevice> {
     let mut order: Vec<String> = Vec::new();
-    let mut groups: BTreeMap<String, HidIface> = BTreeMap::new();
-    for device in interfaces.iter().filter(|d| is_writable_family(d.vid, d.pid) && d.vendor_page) {
-        if !groups.contains_key(&device.key) {
+    let mut groups: BTreeMap<String, (HidInterface, usize)> = BTreeMap::new();
+    for device in interfaces {
+        let Ok(index) = select_driver(drivers, device.vid, device.pid) else {
+            continue;
+        };
+        if drivers[index].accepts_interface(device) && !groups.contains_key(&device.key) {
             order.push(device.key.clone());
-            groups.insert(device.key.clone(), device.clone());
+            groups.insert(device.key.clone(), (device.clone(), index));
         }
     }
 
     let mut writable = Vec::new();
     let mut catalog_only = Vec::new();
     for key in order {
-        let info = groups.get(&key).expect("grouped");
-        let handshake_ok = locate_channels(&api, &key).is_some() && handshake_0049(&api, &key);
-        let device = detected(
-            key,
+        let (info, index) = groups.get(&key).expect("grouped");
+        let driver = drivers[*index];
+        let mut device = detected(
+            key.clone(),
             info.vid,
             info.pid,
             info.product.clone(),
-            if handshake_ok {
-                usb_support(info.vid, info.pid)
-            } else {
-                SupportTier::Cataloged
-            },
-            handshake_ok,
-            if handshake_ok {
-                default_layout_id(info.vid, info.pid)
-            } else {
-                String::new()
-            },
+            SupportTier::Cataloged,
+            false,
+            String::new(),
         );
-        if handshake_ok {
+        if let Ok(session) = probe(driver, &key) {
+            let mut enabled = true;
+            match driver.spec().layouts {
+                LayoutPolicy::Choice(_) => {
+                    device.layout_id = default_layout_id(info.vid, info.pid);
+                    device.layout_choices = layout_choices_for(info.vid, info.pid);
+                    device.needs_layout_choice = device.layout_choices.len() > 1;
+                }
+                LayoutPolicy::Identified => {
+                    let model = session
+                        .identified_model()
+                        .and_then(catalog::device_by_id)
+                        .filter(|m| {
+                            m.vid == Some(info.vid)
+                                && m.pid == Some(info.pid)
+                                && m.support != SupportTier::Cataloged
+                                && m.layout_id.and_then(catalog::layout).is_some()
+                        });
+                    if let Some(model) = model {
+                        let layout_id = model.layout_id.unwrap_or_default().to_string();
+                        device.layout_id = layout_id.clone();
+                        device.layout_choices = vec![layout_id];
+                        device.needs_layout_choice = false;
+                        device.catalog_id = Some(model.id.to_string());
+                        device.model = Some(model.model.to_string());
+                        device.display_name = format!("{} {}", model.brand, model.model);
+                    } else {
+                        enabled = false;
+                    }
+                }
+            }
+            if enabled {
+                device.writable = true;
+                device.support = SupportTier::Experimental;
+                if device.model.is_none() {
+                    device.display_name = format!("Клавиатура {}", family_name(info.vid, info.pid));
+                }
+            }
+        }
+        if device.writable {
             writable.push(device);
         } else {
             catalog_only.push(device);
         }
     }
 
-    if writable.is_empty() && catalog_only.is_empty() {
-        if let Some(info) = interfaces.iter().find(|d| is_writable_family(d.vid, d.pid)) {
+    // A registered USB family may be present without exposing a control collection.
+    let mut fallback_seen = Vec::new();
+    for info in interfaces {
+        if select_driver(drivers, info.vid, info.pid).is_err() {
+            continue;
+        }
+        let ids = (info.vid, info.pid);
+        let grouped = groups.values().any(|(d, _)| (d.vid, d.pid) == ids);
+        if !grouped && !fallback_seen.contains(&ids) {
+            fallback_seen.push(ids);
             catalog_only.push(detected(
                 format!("{:04x}:{:04x}/seen", info.vid, info.pid),
                 info.vid,
@@ -307,7 +487,10 @@ pub fn scan() -> Result<Vec<DetectedDevice>, CoreError> {
     }
 
     let mut seen_catalog = BTreeMap::new();
-    for device in interfaces.iter().filter(|d| !is_writable_family(d.vid, d.pid)) {
+    for device in interfaces
+        .iter()
+        .filter(|d| select_driver(drivers, d.vid, d.pid).is_err())
+    {
         let family_key = format!("{:04x}:{:04x}", device.vid, device.pid);
         if seen_catalog.insert(family_key.clone(), ()).is_none() {
             catalog_only.push(detected(
@@ -323,7 +506,15 @@ pub fn scan() -> Result<Vec<DetectedDevice>, CoreError> {
     }
 
     writable.append(&mut catalog_only);
-    Ok(writable)
+    writable
+}
+
+/// Opens the keyboard identified by [`DetectedDevice::key`] with its registered driver.
+pub fn open(key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+    let (vid, pid) = parse_key(key).ok_or(CoreError::NotFound)?;
+    let index = select_driver(DRIVERS, vid, pid)?;
+    let api = HidApi::new().map_err(hid_error)?;
+    DRIVERS[index].open(&api, key)
 }
 
 /// An open keyboard session: password already accepted, both collections ready.
@@ -337,14 +528,14 @@ impl Keyboard {
     /// Opens the keyboard identified by [`DetectedDevice::key`] and unlocks it.
     pub fn open(key: &str) -> Result<Self, CoreError> {
         let (vid, pid) = parse_key(key).ok_or(CoreError::NotFound)?;
-        refuse_unwritable(vid, pid)?;
+        refuse_non_0049(vid, pid)?;
         let api = HidApi::new().map_err(hid_error)?;
         Self::open_with_api(&api, key)
     }
 
     fn open_with_api(api: &HidApi, key: &str) -> Result<Self, CoreError> {
         let (vid, pid) = parse_key(key).ok_or(CoreError::NotFound)?;
-        refuse_unwritable(vid, pid)?;
+        refuse_non_0049(vid, pid)?;
         let channels = locate_channels(api, key).ok_or(CoreError::NotFound)?;
         let cmd = open_path(api, &channels.cmd)?;
         let data = open_path(api, &channels.data)?;
@@ -462,6 +653,24 @@ impl Keyboard {
     }
 }
 
+impl KeyboardSession for Keyboard {
+    fn key(&self) -> &str {
+        Keyboard::key(self)
+    }
+
+    fn read(&mut self) -> Result<(Vec<u8>, DeviceSnapshot), CoreError> {
+        Keyboard::read(self)
+    }
+
+    fn apply(&mut self, lighting: &Lighting) -> Result<ApplyResult, CoreError> {
+        Keyboard::apply(self, lighting)
+    }
+
+    fn restore(&mut self, original: &[u8]) -> Result<ApplyResult, CoreError> {
+        Keyboard::restore(self, original)
+    }
+}
+
 /// First writable keyboard from a scan, used by the CLI when `--key` is omitted.
 pub fn first_writable_key() -> Result<String, CoreError> {
     let devices = scan()?;
@@ -493,11 +702,244 @@ mod tests {
 
     #[test]
     fn catalog_only_open_is_refused_without_hardware() {
-        let err = refuse_unwritable(0x258A, 0x010C).unwrap_err();
+        let err = refuse_unwritable(0x258A, 0x013B).unwrap_err();
         assert!(err.to_string().contains("закрыта"));
+        assert!(refuse_non_0049(0x258A, 0x010C).is_err());
+        assert!(refuse_unwritable(0x3554, 0xFA09).is_err());
         assert!(refuse_unwritable(0x05AC, 0x024F).is_err());
         assert!(refuse_unwritable(0x3151, 0x4015).is_err());
         assert!(refuse_unwritable(0x2E3C, 0xC365).is_err());
         assert!(refuse_unwritable(0x258A, 0x0049).is_ok());
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::*;
+
+    struct FakeSession {
+        key: String,
+        model: Option<&'static str>,
+    }
+
+    impl KeyboardSession for FakeSession {
+        fn key(&self) -> &str {
+            &self.key
+        }
+        fn read(&mut self) -> Result<(Vec<u8>, DeviceSnapshot), CoreError> {
+            Err(CoreError::NotFound)
+        }
+        fn apply(&mut self, _: &Lighting) -> Result<ApplyResult, CoreError> {
+            Err(CoreError::NotFound)
+        }
+        fn restore(&mut self, _: &[u8]) -> Result<ApplyResult, CoreError> {
+            Err(CoreError::NotFound)
+        }
+        fn identified_model(&self) -> Option<&'static str> {
+            self.model
+        }
+    }
+
+    fn iface(vid: u16, pid: u16, instance: &str, page: u16, usage: u16) -> HidInterface {
+        HidInterface {
+            key: format!("{vid:04x}:{pid:04x}/{instance}"),
+            path: format!("{instance}-{page:04x}-{usage}"),
+            product: "Gaming Keyboard".into(),
+            vid,
+            pid,
+            usage_page: page,
+            usage,
+            interface_number: 1,
+        }
+    }
+
+    fn session(key: &str, model: Option<&'static str>) -> Box<dyn KeyboardSession> {
+        Box::new(FakeSession {
+            key: key.into(),
+            model,
+        })
+    }
+
+    #[test]
+    fn registries_agree_and_usb_ids_are_unique() {
+        assert_eq!(DRIVERS.len(), crate::driver::PROTOCOLS.len());
+        let mut ids = Vec::new();
+        for driver in DRIVERS {
+            assert!(crate::driver::PROTOCOLS
+                .iter()
+                .any(|spec| std::ptr::eq(*spec, driver.spec())));
+            for &id in driver.spec().usb_ids {
+                assert!(!ids.contains(&id));
+                ids.push(id);
+            }
+        }
+        assert_eq!(DRIVERS[select_driver(DRIVERS, 0x258A, 0x0049).unwrap()].spec().family, SPEC_0049.family);
+        assert_eq!(DRIVERS[select_driver(DRIVERS, 0x258A, 0x010C).unwrap()].spec().family, SPEC_010C.family);
+    }
+
+    #[test]
+    fn selects_protocol_specific_collections() {
+        assert!(Driver0049.accepts_interface(&iface(0x258A, 0x0049, "a", 0xFF00, 0)));
+        assert!(Driver0049.accepts_interface(&iface(0x258A, 0x0049, "a", 0xFF00, 1)));
+        assert!(!Driver0049.accepts_interface(&iface(0x258A, 0x0049, "a", 1, 6)));
+        assert!(Driver010c.accepts_interface(&iface(0x258A, 0x010C, "a", 0xFF00, 1)));
+        assert!(!Driver010c.accepts_interface(&iface(0x258A, 0x010C, "a", 0xFF00, 2)));
+        assert!(!Driver010c.accepts_interface(&iface(0x258A, 0x010C, "a", 0xFF02, 1)));
+    }
+
+    #[test]
+    fn scans_mixed_keyboards_with_their_own_drivers() {
+        let interfaces = vec![
+            iface(0x258A, 0x010C, "unknown", 0xFF00, 1),
+            iface(0x258A, 0x0049, "old", 0xFF00, 1),
+            iface(0x258A, 0x0049, "old", 0xFF00, 1),
+            iface(0x258A, 0x0049, "old-boot", 1, 6),
+            iface(0x258A, 0x010C, "pro", 0xFF00, 1),
+            iface(0x258A, 0x010C, "pro", 0xFF00, 2),
+            iface(0x258A, 0x010C, "kg98", 0xFF00, 1),
+            iface(0x258A, 0x013B, "other", 0xFF00, 1),
+            iface(0x258A, 0x013B, "other2", 0xFF00, 1),
+        ];
+        let mut probes = Vec::new();
+        let found = scan_with(&interfaces, DRIVERS, |driver, key| {
+            probes.push((driver.spec().family, key.to_string()));
+            match key {
+                "258a:0049/old" => Ok(session(key, None)),
+                "258a:010c/pro" => Ok(session(key, Some("k500-pro"))),
+                "258a:010c/kg98" => Ok(session(key, Some("kg98"))),
+                _ => Err(CoreError::Unsupported("unknown".into())),
+            }
+        });
+        assert_eq!(
+            probes,
+            vec![
+                (SPEC_010C.family, "258a:010c/unknown".into()),
+                (SPEC_0049.family, "258a:0049/old".into()),
+                (SPEC_010C.family, "258a:010c/pro".into()),
+                (SPEC_010C.family, "258a:010c/kg98".into()),
+            ]
+        );
+        let keys: Vec<_> = found.iter().map(|d| d.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            [
+                "258a:0049/old",
+                "258a:010c/pro",
+                "258a:010c/kg98",
+                "258a:010c/unknown",
+                "258a:013b/other",
+            ]
+        );
+
+        let old = &found[0];
+        assert!(old.writable && old.needs_layout_choice);
+        assert_eq!(old.layout_id, "k500-b94");
+        assert_eq!(old.layout_choices, catalog::LAYOUT_IDS_0049);
+        assert_eq!(old.display_name, "Клавиатура 258a:0049");
+        assert_eq!(old.verified_profile, "258a:0049");
+        assert_eq!(old.support, SupportTier::Experimental);
+
+        for (device, id) in [(&found[1], "k500-pro"), (&found[2], "kg98")] {
+            assert!(device.writable);
+            assert!(!device.needs_layout_choice);
+            assert_eq!(device.support, SupportTier::Experimental);
+            assert_eq!(device.catalog_id.as_deref(), Some(id));
+            assert_eq!(device.layout_id, id);
+            assert_eq!(device.layout_choices, vec![id.to_string()]);
+            assert_eq!(device.protocol_family, SPEC_010C.family);
+        }
+        for device in &found[3..] {
+            assert!(!device.writable);
+            assert_eq!(device.support, SupportTier::Cataloged);
+        }
+    }
+
+    #[test]
+    fn identified_protocol_requires_a_supported_matching_model() {
+        let interfaces = [iface(0x258A, 0x010C, "a", 0xFF00, 1)];
+        for model in [None, Some("k98-pro"), Some("k500-b94"), Some("k500-m61")] {
+            let found = scan_with(&interfaces, DRIVERS, |_, key| Ok(session(key, model)));
+            assert_eq!(found.len(), 1);
+            assert!(!found[0].writable, "{model:?}");
+        }
+    }
+
+    #[test]
+    fn lists_devices_without_control_collections() {
+        let interfaces = [
+            iface(0x258A, 0x0049, "a", 1, 6),
+            iface(0x258A, 0x0049, "b", 1, 6),
+            iface(0x258A, 0x010C, "c", 1, 6),
+        ];
+        let found = scan_with(&interfaces, DRIVERS, |_, _| panic!("must not probe"));
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].key, "258a:0049/seen");
+        assert_eq!(found[1].key, "258a:010c/seen");
+        assert!(found.iter().all(|d| !d.writable));
+    }
+
+    static EXTRA_SPEC: ProtocolSpec = ProtocolSpec {
+        family: "test-protocol",
+        usb_ids: &[(0x1234, 0x5678)],
+        effects: &[],
+        layouts: LayoutPolicy::Choice(&["kg87"]),
+        restores_color: false,
+    };
+
+    struct ExtraDriver;
+    impl KeyboardDriver for ExtraDriver {
+        fn spec(&self) -> &'static ProtocolSpec {
+            &EXTRA_SPEC
+        }
+        fn accepts_interface(&self, interface: &HidInterface) -> bool {
+            interface.usage_page == 0xFF10
+        }
+        fn open(&self, _: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+            Ok(session(key, None))
+        }
+    }
+
+    #[test]
+    fn additional_driver_can_be_registered_and_conflicts_fail_closed() {
+        let interfaces = [iface(0x1234, 0x5678, "a", 0xFF10, 3)];
+        let drivers: [&dyn KeyboardDriver; 3] = [&Driver0049, &Driver010c, &ExtraDriver];
+        let found = scan_with(&interfaces, &drivers, |driver, key| {
+            assert_eq!(driver.spec().family, "test-protocol");
+            Ok(session(key, None))
+        });
+        assert_eq!(found.len(), 1);
+        assert!(found[0].writable);
+
+        let conflicting: [&dyn KeyboardDriver; 2] = [&ExtraDriver, &ExtraDriver];
+        assert!(select_driver(&conflicting, 0x1234, 0x5678).is_err());
+        let found = scan_with(&interfaces, &conflicting, |_, _| panic!("must not probe"));
+        assert!(found.iter().all(|d| !d.writable));
+    }
+
+    #[test]
+    fn unregistered_devices_are_refused_before_opening() {
+        for key in [
+            "258a:013b/a",
+            "258a:002a/a",
+            "05ac:024f/a",
+            "3151:4015/a",
+            "2e3c:c365/a",
+            "3554:fa09/a",
+        ] {
+            assert!(matches!(open(key), Err(CoreError::Unsupported(_))), "{key}");
+        }
+        assert!(matches!(Keyboard::open("258a:010c/a"), Err(CoreError::Unsupported(_))));
+    }
+
+    #[test]
+    fn layout_selection_respects_identified_model() {
+        use crate::driver::{validate_layout_choice, validate_session_layout};
+        assert!(validate_layout_choice("258a:0049/a", "k500-b61").is_ok());
+        assert!(validate_layout_choice("258a:010c/a", "kg98").is_ok());
+        assert!(validate_layout_choice("258a:010c/a", "k500-b94").is_err());
+        assert!(validate_layout_choice("258a:0049/a", "missing").is_err());
+        let kg98 = session("258a:010c/a", Some("kg98"));
+        assert!(validate_session_layout(kg98.as_ref(), "kg98").is_ok());
+        assert!(validate_session_layout(kg98.as_ref(), "k500-pro").is_err());
     }
 }

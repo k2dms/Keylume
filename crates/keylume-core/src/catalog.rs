@@ -48,6 +48,8 @@ const NOTE_VERIFIED: &str = "Проверено на устройстве: ра�
 const NOTE_0049: &str = "Семейство Sinowealth 258a:0049. Запись только после успешного рукопожатия протокола.";
 const NOTE_0049_CFG: &str = "VID/PID 258a:0049 подтверждены официальным Cfg.ini. На этой модели ещё не проверялось.";
 const NOTE_CATALOG: &str = "Другое семейство USB. Keylume только узнаёт устройство и не открывает его для записи.";
+const NOTE_010C: &str = "Проводное подключение. Протокол взят из официального драйвера; запись только после проверки идентификатора модели. На устройстве не проверялось.";
+const NOTE_KG98: &str = "Проводное подключение, пробная поддержка по официальному драйверу. Беспроводной приёмник не поддерживается. На устройстве не проверялось.";
 const NOTE_UNKNOWN: &str = "Есть в официальном магазине или на странице загрузок; протокол не подтверждён.";
 
 /// Machenike keyboards from the official download catalog, the global store list,
@@ -69,8 +71,8 @@ pub const DEVICES: &[CatalogDevice] = &[
     CatalogDevice { id: "k600g", brand: "Machenike", model: "K600G", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: "Та же семья 258a:0049 по плану поддержки; запись только после рукопожатия.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
     CatalogDevice { id: "gk80", brand: "Machenike", model: "GK80", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: "Та же семья 258a:0049 по плану поддержки; запись только после рукопожатия.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
     CatalogDevice { id: "k7-pro", brand: "Machenike", model: "K7 Pro", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: "Та же семья 258a:0049 по плану поддержки; запись только после рукопожатия.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
-    CatalogDevice { id: "k500-pro", brand: "Machenike", model: "K500 Pro-B94", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 0, note: "Официальный драйвер указывает 258a:010C. Запись не выполняется.", vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: None },
-    CatalogDevice { id: "kg98", brand: "Machenike", model: "KG98", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 0, note: NOTE_CATALOG, vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: None },
+    CatalogDevice { id: "k500-pro", brand: "Machenike", model: "K500 Pro-B94", support: SupportTier::Experimental, protocol: "Sinowealth 258a:010C", keys: 95, note: NOTE_010C, vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: Some("k500-pro") },
+    CatalogDevice { id: "kg98", brand: "Machenike", model: "KG98", support: SupportTier::Experimental, protocol: "Sinowealth 258a:010C", keys: 97, note: NOTE_KG98, vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: Some("kg98") },
     CatalogDevice { id: "k98-pro", brand: "Machenike", model: "K98 Pro", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 0, note: NOTE_CATALOG, vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: None },
     CatalogDevice { id: "k500f", brand: "Machenike", model: "K500F", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 0, note: "Часть плат K500F использует 258a:010C. Запись не выполняется.", vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: None },
     CatalogDevice { id: "k500f-b94", brand: "Machenike", model: "K500F-B94", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 0, note: NOTE_CATALOG, vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: None },
@@ -107,8 +109,8 @@ pub const DEVICES: &[CatalogDevice] = &[
 
 pub const VERIFIED_LAYOUT_ID: &str = "k500-b94";
 
-/// Preview layouts extracted from official vendor `Cfg.ini` / `KB.ini` geometry.
-pub const LAYOUT_IDS: &[&str] = &[
+/// Preview layouts previously offered to every writable 258a:0049 keyboard.
+pub const LAYOUT_IDS_0049: &[&str] = &[
     "k500-b94",
     "k500-b94w",
     "k500-b61",
@@ -123,6 +125,24 @@ pub const LAYOUT_IDS: &[&str] = &[
     "k500e-b108",
 ];
 
+/// Preview layouts extracted from official vendor `Cfg.ini` / `KB.ini` geometry.
+pub const LAYOUT_IDS: &[&str] = &[
+    "k500-b94",
+    "k500-b94w",
+    "k500-b61",
+    "k500-b61w",
+    "k500-b68",
+    "k500-b84",
+    "k500-b84w",
+    "air50-b84w",
+    "k500b-b87",
+    "k600e-b87w",
+    "kg87",
+    "k500e-b108",
+    "k500-pro",
+    "kg98",
+];
+
 /// USB IDs that Keylume may notice during scan.
 pub const SCAN_IDS: &[(u16, u16)] = &[
     (VID_SINOWEALTH, PID_0049),
@@ -134,8 +154,10 @@ pub const SCAN_IDS: &[(u16, u16)] = &[
     (VID_RAID68, PID_RAID68),
 ];
 
+/// True when a protocol driver is registered for these USB ids.
+/// The driver must still identify the connected keyboard before writing.
 pub fn is_writable_family(vid: u16, pid: u16) -> bool {
-    vid == VID_SINOWEALTH && pid == PID_0049
+    crate::driver::protocol_for(vid, pid).is_some()
 }
 
 pub fn usb_support(vid: u16, pid: u16) -> SupportTier {
@@ -151,9 +173,10 @@ pub fn family_name(vid: u16, pid: u16) -> String {
 }
 
 pub fn protocol_family(vid: u16, pid: u16) -> &'static str {
+    if let Some(spec) = crate::driver::protocol_for(vid, pid) {
+        return spec.family;
+    }
     match (vid, pid) {
-        (VID_SINOWEALTH, PID_0049) => "sinowealth-258a-0049",
-        (VID_SINOWEALTH, PID_010C) => "sinowealth-258a-010c",
         (VID_SINOWEALTH, PID_013B) => "sinowealth-258a-013b",
         (VID_SINOWEALTH, PID_002A) => "sinowealth-258a-002a",
         (VID_APPLE, PID_K7) => "k7-05ac-024f",
@@ -175,8 +198,15 @@ pub fn device_by_id(id: &str) -> Option<&'static CatalogDevice> {
 }
 
 pub fn layout_choices_for(vid: u16, pid: u16) -> Vec<String> {
-    if is_writable_family(vid, pid) {
-        return LAYOUT_IDS.iter().map(|id| (*id).to_string()).collect();
+    if let Some(spec) = crate::driver::protocol_for(vid, pid) {
+        return match spec.layouts {
+            crate::driver::LayoutPolicy::Choice(ids) => ids.iter().map(|id| (*id).to_string()).collect(),
+            crate::driver::LayoutPolicy::Identified => match_usb(vid, pid)
+                .into_iter()
+                .filter(|d| d.support != SupportTier::Cataloged)
+                .filter_map(|d| d.layout_id.map(str::to_string))
+                .collect(),
+        };
     }
     match_usb(vid, pid)
         .into_iter()
@@ -185,9 +215,12 @@ pub fn layout_choices_for(vid: u16, pid: u16) -> Vec<String> {
 }
 
 pub fn default_layout_id(vid: u16, pid: u16) -> String {
-    if is_writable_family(vid, pid) {
-        // USB product strings are generic, so the verified B94 board is only a preview default.
-        return VERIFIED_LAYOUT_ID.to_string();
+    if let Some(spec) = crate::driver::protocol_for(vid, pid) {
+        // USB product strings are generic, so the first choice is only a preview default.
+        return match spec.layouts {
+            crate::driver::LayoutPolicy::Choice(ids) => ids.first().unwrap_or(&"").to_string(),
+            crate::driver::LayoutPolicy::Identified => String::new(),
+        };
     }
     layout_choices_for(vid, pid).into_iter().next().unwrap_or_default()
 }
@@ -207,6 +240,8 @@ pub fn layout(id: &str) -> Option<Layout> {
         "k600e-b87w" => include_str!("../assets/layout-k600e-b87w.json"),
         "kg87" => include_str!("../assets/layout-kg87.json"),
         "k500e-b108" => include_str!("../assets/layout-k500e-b108.json"),
+        "k500-pro" => include_str!("../assets/layout-k500-pro.json"),
+        "kg98" => include_str!("../assets/layout-kg98.json"),
         _ => return None,
     };
     serde_json::from_str(json).ok()
@@ -217,6 +252,7 @@ pub fn layout(id: &str) -> Option<Layout> {
 pub struct CatalogSnapshot {
     pub devices: &'static [CatalogDevice],
     pub effects: &'static [EffectInfo],
+    pub protocols: BTreeMap<String, crate::driver::ProtocolCapabilities>,
     pub layouts: BTreeMap<String, Layout>,
 }
 
@@ -230,6 +266,10 @@ pub fn snapshot() -> CatalogSnapshot {
     CatalogSnapshot {
         devices: DEVICES,
         effects: EFFECTS,
+        protocols: crate::driver::PROTOCOLS
+            .iter()
+            .map(|spec| (spec.family.to_string(), spec.capabilities()))
+            .collect(),
         layouts,
     }
 }
@@ -261,8 +301,8 @@ mod tests {
 
     #[test]
     fn catalog_only_families_are_never_writable() {
+        assert!(!is_writable_family(0x3554, 0xFA09));
         for &(vid, pid) in &[
-            (VID_SINOWEALTH, PID_010C),
             (VID_SINOWEALTH, PID_013B),
             (VID_SINOWEALTH, PID_002A),
             (VID_APPLE, PID_K7),
@@ -279,7 +319,7 @@ mod tests {
 
     #[test]
     fn previously_mislabelled_models_are_not_experimental() {
-        for id in ["k500", "k500-pro", "k500-m61", "k500f", "k600t", "kg98", "raid68", "k500a-b84"] {
+        for id in ["k500", "k98-pro", "k500-m61", "k500-m81", "k500f", "k500f-b94", "k600t", "raid68", "k500a-b84"] {
             let device = device_by_id(id).expect(id);
             assert_eq!(device.support, SupportTier::Cataloged, "{id}");
         }
@@ -294,6 +334,8 @@ mod tests {
             ("kg87", 88),
             ("k500-b94", 95),
             ("k500e-b108", 108),
+            ("k500-pro", 95),
+            ("kg98", 97),
         ] {
             let layout = layout(id).unwrap_or_else(|| panic!("missing layout {id}"));
             assert_eq!(layout.keys.len(), keys, "{id}");
@@ -313,5 +355,10 @@ mod tests {
         assert_eq!(default_layout_id(VID_SINOWEALTH, PID_0049), "k500-b94");
         assert_eq!(default_layout_id(VID_SINOWEALTH, PID_013B), "k500b-b87");
         assert!(default_layout_id(VID_RAID68, PID_RAID68).is_empty());
+        assert_eq!(choices, LAYOUT_IDS_0049);
+        assert_eq!(choices.len(), 12);
+        assert!(!choices.iter().any(|id| id == "k500-pro" || id == "kg98"));
+        assert_eq!(layout_choices_for(VID_SINOWEALTH, PID_010C), vec!["k500-pro", "kg98"]);
+        assert!(default_layout_id(VID_SINOWEALTH, PID_010C).is_empty());
     }
 }
