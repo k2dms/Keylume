@@ -23,6 +23,41 @@ pub const SETTINGS_CMD_FRAME: [u8; 6] = [0x05, 0x84, 0xD4, 0x00, 0x00, 0x00];
 /// ISP / bootloader command. Keylume never sends this.
 pub const ISP_COMMAND: u8 = 0x75;
 
+/// Six-byte identifiers (`PSD` in the vendor `Cfg.ini`) returned by the unlock command.
+const IDENTIFIERS: &[([u8; 6], &str)] = &[
+    ([0x02, 0x00, 0x00, 0x00, 0x00, 0x28], "k500-b94"),
+    ([0x02, 0x00, 0x00, 0x00, 0x00, 0x13], "k500-b68"),
+    ([0x02, 0x00, 0x00, 0x00, 0x01, 0xDF], "k600e-b87w"),
+    ([0x02, 0x00, 0x00, 0x00, 0x03, 0x39], "kg87"),
+    ([0x02, 0x00, 0x00, 0x00, 0x03, 0x3F], "kg87-wired"),
+];
+
+/// Decodes the unlock response: `05 01` followed by the six-byte model identifier.
+pub fn identify_response(response: &[u8]) -> Option<&'static str> {
+    if response.len() < 8 || response[0] != 0x05 || response[1] != 0x01 {
+        return None;
+    }
+    IDENTIFIERS
+        .iter()
+        .find(|(id, _)| response[2..8] == id[..])
+        .map(|(_, model)| *model)
+}
+
+/// Models whose lighting is written without the K500-B94 key mapping block.
+pub fn is_identified_lighting_model(model: &str) -> bool {
+    matches!(model, "k500-b68" | "k600e-b87w" | "kg87" | "kg87-wired")
+}
+
+/// Whether applying lighting should leave the keyboard's `d4` key mapping untouched.
+/// An identified K500-B94 keeps its original write sequence for every preview layout.
+pub fn preserves_key_mapping(identified: Option<&str>, layout_id: Option<&str>) -> bool {
+    match identified {
+        Some("k500-b94") => false,
+        Some(model) if is_identified_lighting_model(model) => true,
+        _ => layout_id.is_some_and(is_identified_lighting_model),
+    }
+}
+
 /// Firmware effects are 1..=20; 0 turns the backlight off.
 pub const EFFECT_COUNT: u8 = 20;
 pub const MODE_OFF: u8 = 0;

@@ -119,6 +119,18 @@ export function layoutChoicesFor(device: DetectedDeviceView, catalog: CatalogSna
   return keys;
 }
 
+export function hasFixedLayout(device: DetectedDeviceView | null, catalog: CatalogSnapshot | null): boolean {
+  if (!device) return false;
+  if (protocolFor(catalog, device as DetectedDevice)?.fixedLayout) return true;
+  return Boolean(
+    device.writable &&
+      device.protocolFamily === "sinowealth-258a-0049" &&
+      device.model &&
+      device.catalogId &&
+      device.layoutChoices?.length === 1,
+  );
+}
+
 export function resolveLayoutId(
   device: DetectedDeviceView | null,
   catalog: CatalogSnapshot | null,
@@ -126,8 +138,13 @@ export function resolveLayoutId(
 ): string | null {
   if (!catalog || !device) return null;
   const layouts = catalogLayouts(catalog);
-  const fixed = protocolFor(catalog, device as DetectedDevice)?.fixedLayout ?? false;
-  if (chosen && layouts[chosen] && (!fixed || device.layoutChoices?.includes(chosen))) return chosen;
+  const fixed = hasFixedLayout(device, catalog);
+  if (
+    chosen &&
+    layouts[chosen] &&
+    chosen !== "k500-b61" &&
+    (!fixed || device.layoutChoices?.includes(chosen))
+  ) return chosen;
   if (device.layoutId && layouts[device.layoutId]) return device.layoutId;
   const choices = layoutChoicesFor(device, catalog);
   if (choices.length === 1) return choices[0];

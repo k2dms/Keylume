@@ -425,6 +425,27 @@ fn scan_with(
                     device.layout_id = default_layout_id(info.vid, info.pid);
                     device.layout_choices = layout_choices_for(info.vid, info.pid);
                     device.needs_layout_choice = device.layout_choices.len() > 1;
+                    if driver.spec().family == SPEC_0049.family {
+                        let model = session
+                            .identified_model()
+                            .filter(|id| is_identified_lighting_model(id))
+                            .and_then(catalog::device_by_id)
+                            .filter(|m| {
+                                m.vid == Some(info.vid)
+                                    && m.pid == Some(info.pid)
+                                    && m.support != SupportTier::Cataloged
+                            });
+                        if let Some(model) = model {
+                            if let Some(layout_id) = model.layout_id {
+                                device.layout_id = layout_id.to_string();
+                                device.layout_choices = vec![layout_id.to_string()];
+                                device.needs_layout_choice = false;
+                                device.catalog_id = Some(model.id.to_string());
+                                device.model = Some(model.model.to_string());
+                                device.display_name = format!("{} {}", model.brand, model.model);
+                            }
+                        }
+                    }
                 }
                 LayoutPolicy::Identified => {
                     let model = session
@@ -522,6 +543,7 @@ pub struct Keyboard {
     key: String,
     cmd: HidDevice,
     data: HidDevice,
+    identified: Option<&'static str>,
 }
 
 impl Keyboard {
@@ -543,6 +565,7 @@ impl Keyboard {
             key: key.to_string(),
             cmd,
             data,
+            identified: None,
         };
         keyboard.unlock()?;
         Ok(keyboard)
@@ -561,6 +584,7 @@ impl Keyboard {
         if n < 2 || buffer[0] != 0x05 {
             return Err(CoreError::Protocol("клавиатура не подтвердила пароль".into()));
         }
+        self.identified = identify_response(&buffer[..n.min(buffer.len())]);
         Ok(())
     }
 
@@ -586,42 +610,28 @@ impl Keyboard {
     }
 
     pub fn apply(&mut self, lighting: &Lighting) -> Result<ApplyResult, CoreError> {
+        self.apply_with_layout(lighting, None)
+    }
+
+    fn apply_with_layout(
+        &mut self,
+        lighting: &Lighting,
+        layout_id: Option<&str>,
+    ) -> Result<ApplyResult, CoreError> {
+        let preserve = preserves_key_mapping(self.identified, layout_id);
         let mut lighting = lighting.clone();
         lighting.sanitize();
         let state = self.read_state_raw()?;
-        self.write_lighting(&state, &lighting)
+        self.write_lighting(&state, &lighting, preserve)
     }
 
-    fn write_lighting(&mut self, state: &[u8], lighting: &Lighting) -> Result<ApplyResult, CoreError> {
-        if !is_state_frame(state) {
-            return Err(CoreError::Protocol(
-                "клавиатура ответила не в формате b6/b8/d4; запись шаблона K500-B94 запрещена".into(),
-            ));
-        }
-        let profile = build_profile(lighting.color);
-        let commit = build_commit(state, lighting)?;
-        let settings = build_settings();
-        if !is_family_frame(&profile) || !is_family_frame(&settings) || !is_family_frame(&commit) {
-            return Err(CoreError::Protocol(
-                "подготовленный блок не относится к семейству b6/b8/d4".into(),
-            ));
-        }
-
-        send_frame(&self.data, &profile)?;
-        sleep(Duration::from_millis(60));
-
-        send_frame(&self.cmd, &SETTINGS_CMD_FRAME)?;
-        sleep(Duration::from_millis(40));
-        let mut settings_read = vec![0u8; FRAME_LEN];
-        settings_read[0] = 0x06;
-        let _ = self.data.get_feature_report(&mut settings_read);
-        sleep(Duration::from_millis(20));
-        send_frame(&self.data, &settings)?;
-        sleep(Duration::from_millis(60));
-
-        send_frame(&self.data, &commit)?;
-        sleep(Duration::from_millis(150));
-
+    fn write_lighting(
+        &mut self,
+        state: &[u8],
+        lighting: &Lighting,
+        preserve_key_mapping: bool,
+    ) -> Result<ApplyResult, CoreError> {
+        send_lighting(self, state, lighting, preserve_key_mapping)?;
         let after = self.read_state_raw()?;
         let snapshot = parse_state(&after)?;
         Ok(ApplyResult {
@@ -666,9 +676,87 @@ impl KeyboardSession for Keyboard {
         Keyboard::apply(self, lighting)
     }
 
+    fn apply_with_layout(
+        &mut self,
+        lighting: &Lighting,
+        layout_id: Option<&str>,
+    ) -> Result<ApplyResult, CoreError> {
+        if let Some(layout_id) = layout_id {
+            crate::driver::validate_layout_choice(&self.key, layout_id)?;
+            crate::driver::validate_session_layout(self, layout_id)?;
+        }
+        Keyboard::apply_with_layout(self, lighting, layout_id)
+    }
+
+    fn identified_model(&self) -> Option<&'static str> {
+        // K500-B94 retains its original manual layout selection.
+        self.identified.filter(|id| is_identified_lighting_model(id))
+    }
+
     fn restore(&mut self, original: &[u8]) -> Result<ApplyResult, CoreError> {
         Keyboard::restore(self, original)
     }
+}
+
+trait LightingWriter {
+    fn command(&mut self, frame: &[u8]) -> Result<(), CoreError>;
+    fn data(&mut self, frame: &[u8]) -> Result<(), CoreError>;
+    fn read_settings(&mut self);
+    fn wait(&mut self, millis: u64);
+}
+
+impl LightingWriter for Keyboard {
+    fn command(&mut self, frame: &[u8]) -> Result<(), CoreError> {
+        send_frame(&self.cmd, frame)
+    }
+    fn data(&mut self, frame: &[u8]) -> Result<(), CoreError> {
+        send_frame(&self.data, frame)
+    }
+    fn read_settings(&mut self) {
+        let mut settings_read = vec![0u8; FRAME_LEN];
+        settings_read[0] = 0x06;
+        let _ = self.data.get_feature_report(&mut settings_read);
+    }
+    fn wait(&mut self, millis: u64) {
+        sleep(Duration::from_millis(millis));
+    }
+}
+
+fn send_lighting(
+    io: &mut impl LightingWriter,
+    state: &[u8],
+    lighting: &Lighting,
+    preserve_key_mapping: bool,
+) -> Result<(), CoreError> {
+    if !is_state_frame(state) {
+        return Err(CoreError::Protocol(
+            "клавиатура ответила не в формате b6/b8/d4; запись шаблона K500-B94 запрещена".into(),
+        ));
+    }
+    let profile = build_profile(lighting.color);
+    let commit = build_commit(state, lighting)?;
+    let settings = build_settings();
+    if !is_family_frame(&profile) || !is_family_frame(&settings) || !is_family_frame(&commit) {
+        return Err(CoreError::Protocol(
+            "подготовленный блок не относится к семейству b6/b8/d4".into(),
+        ));
+    }
+
+    io.data(&profile)?;
+    io.wait(60);
+
+    if !preserve_key_mapping {
+        io.command(&SETTINGS_CMD_FRAME)?;
+        io.wait(40);
+        io.read_settings();
+        io.wait(20);
+        io.data(&settings)?;
+        io.wait(60);
+    }
+
+    io.data(&commit)?;
+    io.wait(150);
+    Ok(())
 }
 
 /// First writable keyboard from a scan, used by the CLI when `--key` is omitted.
@@ -934,12 +1022,242 @@ mod selection_tests {
     #[test]
     fn layout_selection_respects_identified_model() {
         use crate::driver::{validate_layout_choice, validate_session_layout};
-        assert!(validate_layout_choice("258a:0049/a", "k500-b61").is_ok());
+        assert!(validate_layout_choice("258a:0049/a", "k500-b68").is_ok());
+        assert!(validate_layout_choice("258a:0049/a", "k500-b61").is_err());
         assert!(validate_layout_choice("258a:010c/a", "kg98").is_ok());
         assert!(validate_layout_choice("258a:010c/a", "k500-b94").is_err());
         assert!(validate_layout_choice("258a:0049/a", "missing").is_err());
         let kg98 = session("258a:010c/a", Some("kg98"));
         assert!(validate_session_layout(kg98.as_ref(), "kg98").is_ok());
         assert!(validate_session_layout(kg98.as_ref(), "k500-pro").is_err());
+    }
+}
+
+#[cfg(test)]
+mod model_0049_tests {
+    use super::*;
+
+    const MODELS: &[([u8; 6], &str, usize)] = &[
+        ([0x02, 0, 0, 0, 0, 0x13], "k500-b68", 69),
+        ([0x02, 0, 0, 0, 1, 0xDF], "k600e-b87w", 88),
+        ([0x02, 0, 0, 0, 3, 0x39], "kg87", 88),
+        ([0x02, 0, 0, 0, 3, 0x3F], "kg87-wired", 89),
+    ];
+    const B94: [u8; 8] = [0x05, 0x01, 0x02, 0, 0, 0, 0, 0x28];
+    const STATE: &[u8] = include_bytes!("../templates/state-sample.bin");
+
+    fn response(id: [u8; 6]) -> [u8; 8] {
+        let mut out = [0u8; 8];
+        out[0] = 0x05;
+        out[1] = 0x01;
+        out[2..].copy_from_slice(&id);
+        out
+    }
+
+    struct IdentifiedSession {
+        key: String,
+        response: [u8; 8],
+    }
+
+    impl KeyboardSession for IdentifiedSession {
+        fn key(&self) -> &str {
+            &self.key
+        }
+        fn read(&mut self) -> Result<(Vec<u8>, DeviceSnapshot), CoreError> {
+            Ok((STATE.to_vec(), parse_state(STATE)?))
+        }
+        fn apply(&mut self, _: &Lighting) -> Result<ApplyResult, CoreError> {
+            Err(CoreError::NotFound)
+        }
+        fn restore(&mut self, _: &[u8]) -> Result<ApplyResult, CoreError> {
+            Err(CoreError::NotFound)
+        }
+        fn identified_model(&self) -> Option<&'static str> {
+            identify_response(&self.response).filter(|id| is_identified_lighting_model(id))
+        }
+    }
+
+    #[derive(Default)]
+    struct Recorder {
+        events: Vec<(String, Vec<u8>)>,
+    }
+
+    impl LightingWriter for Recorder {
+        fn command(&mut self, frame: &[u8]) -> Result<(), CoreError> {
+            assert_safe_write(frame)?;
+            self.events.push(("command".into(), frame.to_vec()));
+            Ok(())
+        }
+        fn data(&mut self, frame: &[u8]) -> Result<(), CoreError> {
+            assert_safe_write(frame)?;
+            self.events.push(("data".into(), frame.to_vec()));
+            Ok(())
+        }
+        fn read_settings(&mut self) {
+            self.events.push(("read".into(), vec![]));
+        }
+        fn wait(&mut self, millis: u64) {
+            self.events.push((format!("wait {millis}"), vec![]));
+        }
+    }
+
+    fn scan_responses(responses: &[[u8; 8]]) -> Vec<DetectedDevice> {
+        let interfaces: Vec<_> = (0..responses.len())
+            .map(|i| HidInterface {
+                key: format!("258a:0049/{i}"),
+                path: format!("path-{i}"),
+                product: "Gaming Keyboard".into(),
+                vid: 0x258A,
+                pid: 0x0049,
+                usage_page: 0xFF00,
+                usage: 1,
+                interface_number: 1,
+            })
+            .collect();
+        scan_with(&interfaces, DRIVERS, |_, key| {
+            let i: usize = key.rsplit('/').next().unwrap().parse().unwrap();
+            Ok(Box::new(IdentifiedSession {
+                key: key.into(),
+                response: responses[i],
+            }))
+        })
+    }
+
+    #[test]
+    fn identifies_models_and_selects_their_layouts() {
+        let responses: Vec<_> = MODELS.iter().map(|(id, _, _)| response(*id)).collect();
+        let found = scan_responses(&responses);
+        assert_eq!(found.len(), MODELS.len());
+        for ((device, (id, model, keys)), response) in found.iter().zip(MODELS).zip(&responses) {
+            assert_eq!(identify_response(response), Some(*model), "{id:?}");
+            assert!(device.writable);
+            assert_eq!(device.support, SupportTier::Experimental);
+            assert_eq!(device.catalog_id.as_deref(), Some(*model));
+            assert_eq!(device.layout_id, *model);
+            assert_eq!(device.layout_choices, vec![model.to_string()]);
+            assert!(!device.needs_layout_choice);
+            assert!(!crate::driver::uses_saved_layout(device));
+            assert_eq!(catalog::layout(&device.layout_id).unwrap().keys.len(), *keys);
+
+            let session = IdentifiedSession {
+                key: device.key.clone(),
+                response: *response,
+            };
+            assert!(crate::driver::validate_session_layout(&session, model).is_ok());
+            assert!(crate::driver::validate_session_layout(&session, "k500-b94").is_err());
+        }
+    }
+
+    #[test]
+    fn b94_and_unrecognized_responses_keep_manual_selection() {
+        let unknown = response([2, 0, 0, 0, 9, 9]);
+        let wrong_header = [0x05, 0x81, 0x02, 0, 0, 0, 0, 0x13];
+        assert_eq!(identify_response(&B94), Some("k500-b94"));
+        for n in 0..8 {
+            assert_eq!(identify_response(&response(MODELS[0].0)[..n]), None);
+        }
+        assert_eq!(identify_response(&unknown), None);
+        assert_eq!(identify_response(&wrong_header), None);
+        for device in scan_responses(&[B94, unknown, wrong_header]) {
+            assert!(device.writable && device.needs_layout_choice);
+            assert_eq!(device.layout_id, "k500-b94");
+            assert_eq!(device.layout_choices, catalog::LAYOUT_IDS_0049);
+            assert_eq!(device.catalog_id, None);
+            assert_eq!(device.display_name, "Клавиатура 258a:0049");
+            assert!(crate::driver::uses_saved_layout(&device));
+        }
+    }
+
+    #[test]
+    fn new_models_preserve_key_mappings_and_b94_keeps_original_writes() {
+        let lighting = Lighting::default();
+        let profile = build_profile(lighting.color);
+        let commit = build_commit(STATE, &lighting).unwrap();
+        let legacy = vec![
+            ("data".to_string(), profile.clone()),
+            ("wait 60".into(), vec![]),
+            ("command".into(), SETTINGS_CMD_FRAME.to_vec()),
+            ("wait 40".into(), vec![]),
+            ("read".into(), vec![]),
+            ("wait 20".into(), vec![]),
+            ("data".into(), build_settings()),
+            ("wait 60".into(), vec![]),
+            ("data".into(), commit.clone()),
+            ("wait 150".into(), vec![]),
+        ];
+        let preserved = vec![
+            ("data".to_string(), profile),
+            ("wait 60".into(), vec![]),
+            ("data".into(), commit),
+            ("wait 150".into(), vec![]),
+        ];
+
+        for (_, model, _) in MODELS {
+            for (identified, layout) in [(Some(*model), None), (Some(*model), Some(*model)), (None, Some(*model))] {
+                let mut io = Recorder::default();
+                send_lighting(&mut io, STATE, &lighting, preserves_key_mapping(identified, layout)).unwrap();
+                assert_eq!(io.events, preserved, "{identified:?} {layout:?}");
+            }
+            let mut io = Recorder::default();
+            send_lighting(
+                &mut io,
+                STATE,
+                &lighting,
+                preserves_key_mapping(Some("k500-b94"), Some(*model)),
+            )
+            .unwrap();
+            assert_eq!(io.events, legacy);
+        }
+        for (identified, layout) in [
+            (Some("k500-b94"), None),
+            (Some("k500-b94"), Some("k500-b94")),
+            (None, None),
+            (None, Some("k500-b94")),
+            (None, Some("k500-b94w")),
+        ] {
+            let mut io = Recorder::default();
+            send_lighting(&mut io, STATE, &lighting, preserves_key_mapping(identified, layout)).unwrap();
+            assert_eq!(io.events, legacy);
+        }
+    }
+
+    #[test]
+    fn invalid_state_prevents_all_lighting_writes() {
+        for preserve in [false, true] {
+            let mut io = Recorder::default();
+            assert!(send_lighting(&mut io, &[0x06; 106], &Lighting::default(), preserve).is_err());
+            assert!(io.events.is_empty());
+        }
+    }
+
+    #[test]
+    fn unconfirmed_b61_is_catalog_only() {
+        let b61 = catalog::device_by_id("k500-b61").unwrap();
+        assert_eq!(b61.support, SupportTier::Cataloged);
+        assert!(!catalog::LAYOUT_IDS_0049.contains(&"k500-b61"));
+        assert!(catalog::layout("k500-b61").is_some());
+        let mut session = IdentifiedSession {
+            key: "258a:0049/a".into(),
+            response: [0; 8],
+        };
+        assert!(matches!(
+            session.apply_with_layout(&Lighting::default(), Some("k500-b61")),
+            Err(CoreError::Unsupported(_))
+        ));
+        for id in ["k500-m61", "k500-m81", "k500b-b87", "k500-b84"] {
+            assert_eq!(catalog::device_by_id(id).unwrap().support, SupportTier::Cataloged);
+        }
+    }
+
+    #[test]
+    fn wired_kg87_has_its_additional_key() {
+        let tri = catalog::layout("kg87").unwrap();
+        let wired = catalog::layout("kg87-wired").unwrap();
+        assert_eq!(wired.device, "kg87-wired");
+        let extra = wired.keys.iter().find(|k| k.id == "K89").unwrap();
+        assert_eq!((extra.x, extra.y, extra.w, extra.h), (411, 155, 30, 29));
+        assert!(!tri.keys.iter().any(|k| k.id == "K89"));
+        let shift = wired.keys.iter().find(|k| k.id == "K75").unwrap();
+        assert_eq!((shift.x, shift.w), (443, 54));
     }
 }

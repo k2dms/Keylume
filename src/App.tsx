@@ -22,6 +22,7 @@ import {
 import { CatalogDialog } from "./CatalogDialog";
 import {
   canControl,
+  hasFixedLayout,
   layoutChoicesFor,
   layoutLabel,
   needsLayoutPicker,
@@ -587,7 +588,7 @@ export default function App() {
                   {support === "experimental" && device.needsLayoutChoice && !layoutConfirmed
                     ? "Модель ещё не проверена, и Keylume не может отличить её от соседних. Выберите раскладку, затем нажмите «Применить». Сначала попробуйте малую яркость."
                     : support === "experimental"
-                      ? protocol?.fixedLayout
+                      ? hasFixedLayout(device, catalog)
                         ? "Модель определена автоматически. Поддержка этой модели пробная: на устройстве она ещё не проверялась. Сначала попробуйте на малой яркости."
                         : "Эта модель из того же семейства, но ещё не проверена. Сначала попробуйте на малой яркости."
                       : "Keylume не может отличить модель. Выберите раскладку клавиатуры, затем нажмите «Применить»."}
