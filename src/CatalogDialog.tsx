@@ -5,7 +5,7 @@ import { ClearIcon } from "./Icons";
 
 const GROUPS: { tier: SupportTier; title: string }[] = [
   { tier: "verified", title: "Проверено на устройстве" },
-  { tier: "experimental", title: "Тот же протокол, не проверено" },
+  { tier: "experimental", title: "Пробная поддержка, не проверено" },
   { tier: "cataloged", title: "Пока только в каталоге" },
 ];
 
@@ -79,8 +79,8 @@ export function CatalogDialog({ open, devices, onClose }: Props) {
         </button>
       </div>
       <p className="models-lede">
-        Список моделей со страницы загрузок. Keylume управляет подсветкой проверенных клавиатур и пробует соседние модели
-        того же семейства.
+        Список моделей со страницы загрузок. Keylume управляет подсветкой проверенных клавиатур и моделей с пробной
+        поддержкой.
       </p>
       <div className="models-body">
         {GROUPS.map(({ tier, title }) => {

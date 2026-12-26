@@ -83,6 +83,9 @@ pub struct DeviceSnapshot {
     pub speed: Option<u8>,
     /// True when the firmware is in Game mode (vendor mode 21).
     pub game: bool,
+    /// Colour reported by protocols that can read it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<Rgb>,
 }
 
 /// Result of writing a lighting state and reading the keyboard back.
@@ -143,7 +146,7 @@ pub enum SupportTier {
 }
 
 /// One lighting effect from the K500-B94 firmware.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EffectInfo {
     pub id: u8,

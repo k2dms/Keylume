@@ -182,6 +182,7 @@ pub fn parse_state(raw: &[u8]) -> Result<DeviceSnapshot, CoreError> {
         brightness,
         speed,
         game: raw[OFFSET_GAME_FLAG] != 0,
+        color: None,
     })
 }
 
@@ -247,6 +248,7 @@ mod tests {
                 brightness: Some(4),
                 speed: Some(3),
                 game: false,
+                color: None,
             }
         );
     }

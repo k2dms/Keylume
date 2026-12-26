@@ -19,6 +19,7 @@ export interface DeviceSnapshot {
   brightness: number | null;
   speed: number | null;
   game: boolean;
+  color?: Rgb | null;
 }
 
 export interface ApplyResult {
@@ -85,9 +86,16 @@ export interface Layout {
   keys: LayoutKey[];
 }
 
+export interface ProtocolCapabilities {
+  effects: EffectInfo[];
+  fixedLayout: boolean;
+  restoresColor: boolean;
+}
+
 export interface CatalogSnapshot {
   devices: CatalogDevice[];
   effects: EffectInfo[];
+  protocols?: Record<string, ProtocolCapabilities>;
   layouts: Record<string, Layout>;
 }
 
@@ -162,20 +170,33 @@ export function sameLighting(a: Lighting, b: Lighting): boolean {
   );
 }
 
-/** Turns a device state read into a draft. The keyboard does not report its base colour. */
+export function protocolFor(
+  catalog: CatalogSnapshot | null,
+  device: DetectedDevice | null,
+): ProtocolCapabilities | null {
+  if (!catalog || !device) return null;
+  return catalog.protocols?.[device.protocolFamily] ?? null;
+}
+
+/** Turns a device state read into a draft, keeping the local colour when the keyboard reports none. */
 export function lightingFromSnapshot(
   snapshot: DeviceSnapshot,
-  color: Rgb,
+  localColor: Rgb,
   fallbackMode: number,
   fallbackBrightness: number,
   fallbackSpeed: number,
+  effects?: EffectInfo[],
 ): Lighting {
+  const color = snapshot.color ?? localColor;
   const brightness = clampBrightness(snapshot.brightness ?? fallbackBrightness);
   const speed = clampSpeed(snapshot.speed ?? fallbackSpeed);
   if (snapshot.mode === OFF_MODE) {
     return { mode: OFF_MODE, brightness, speed, color };
   }
-  if (snapshot.mode >= 1 && snapshot.mode <= EFFECT_COUNT) {
+  const supported = effects
+    ? effects.some((effect) => effect.id === snapshot.mode)
+    : snapshot.mode >= 1 && snapshot.mode <= EFFECT_COUNT;
+  if (supported) {
     return { mode: snapshot.mode, brightness, speed, color };
   }
   // Game mode (vendor mode 21) is not an effect: offer the last lit effect instead.

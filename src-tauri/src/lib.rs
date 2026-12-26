@@ -5,16 +5,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use keylume_core::catalog::{self, layout, CatalogSnapshot};
+use keylume_core::catalog::{self, CatalogSnapshot};
+use keylume_core::driver;
 use keylume_core::model::{ApplyResult, DetectedDevice, DeviceSnapshot, Lighting};
 use keylume_core::store::Profiles;
-use keylume_core::transport::{self, Keyboard};
+use keylume_core::transport;
 use tauri::{Manager, State};
 
 struct AppState {
     store_path: PathBuf,
-    /// Raw state block read before Keylume's first write, for the restore action.
-    original: Mutex<Option<(String, Vec<u8>)>>,
+    /// Raw state of each keyboard read before Keylume's first write, for the restore action.
+    original: Mutex<HashMap<String, Vec<u8>>>,
     /// Preview layout chosen by the UI for a connected board.
     layouts: Mutex<HashMap<String, String>>,
 }
@@ -22,14 +23,12 @@ struct AppState {
 impl AppState {
     fn remember_original(&self, key: &str, raw: &[u8]) {
         let mut slot = self.original.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.as_ref().map(|(k, _)| k != key).unwrap_or(true) {
-            *slot = Some((key.to_string(), raw.to_vec()));
-        }
+        slot.entry(key.to_string()).or_insert_with(|| raw.to_vec());
     }
 
     fn original_for(&self, key: &str) -> Option<Vec<u8>> {
         let slot = self.original.lock().unwrap_or_else(|e| e.into_inner());
-        slot.as_ref().filter(|(k, _)| k == key).map(|(_, raw)| raw.clone())
+        slot.get(key).cloned()
     }
 
     fn remember_layout(&self, key: &str, layout_id: &str) {
@@ -48,8 +47,11 @@ fn text(error: impl ToString) -> String {
 }
 
 fn apply_saved_layout(state: &AppState, device: &mut DetectedDevice) {
+    if !driver::uses_saved_layout(device) {
+        return;
+    }
     if let Some(chosen) = state.layout_for(&device.key) {
-        if device.layout_choices.iter().any(|id| id == &chosen) || layout(&chosen).is_some() {
+        if device.layout_choices.iter().any(|id| id == &chosen) || catalog::layout(&chosen).is_some() {
             device.layout_id = chosen;
             device.needs_layout_choice = false;
         }
@@ -75,7 +77,7 @@ async fn scan_devices(state: State<'_, AppState>) -> Result<Vec<DetectedDevice>,
 
 #[tauri::command]
 async fn read_state(state: State<'_, AppState>, key: String) -> Result<DeviceSnapshot, String> {
-    let mut keyboard = Keyboard::open(&key).map_err(text)?;
+    let mut keyboard = transport::open(&key).map_err(text)?;
     let (raw, snapshot) = keyboard.read().map_err(text)?;
     state.remember_original(&key, &raw);
     Ok(snapshot)
@@ -89,12 +91,15 @@ async fn apply_lighting(
     layout_id: Option<String>,
 ) -> Result<ApplyResult, String> {
     if let Some(layout_id) = layout_id.as_deref() {
-        if layout(layout_id).is_none() {
-            return Err(format!("неизвестная раскладка {layout_id}"));
+        driver::validate_layout_choice(&key, layout_id).map_err(text)?;
+        if driver::key_uses_saved_layout(&key) {
+            state.remember_layout(&key, layout_id);
         }
-        state.remember_layout(&key, layout_id);
     }
-    let mut keyboard = Keyboard::open(&key).map_err(text)?;
+    let mut keyboard = transport::open(&key).map_err(text)?;
+    if let Some(layout_id) = layout_id.as_deref() {
+        driver::validate_session_layout(keyboard.as_ref(), layout_id).map_err(text)?;
+    }
     if state.original_for(&key).is_none() {
         if let Ok((raw, _)) = keyboard.read() {
             state.remember_original(&key, &raw);
@@ -108,7 +113,7 @@ async fn restore_original(state: State<'_, AppState>, key: String) -> Result<App
     let raw = state
         .original_for(&key)
         .ok_or_else(|| "исходное состояние ещё не прочитано".to_string())?;
-    let mut keyboard = Keyboard::open(&key).map_err(text)?;
+    let mut keyboard = transport::open(&key).map_err(text)?;
     keyboard.restore(&raw).map_err(text)
 }
 
@@ -123,9 +128,7 @@ fn select_layout(
         state.remember_layout(&key, "");
         return Ok(layout_id);
     }
-    if layout(&layout_id).is_none() {
-        return Err(format!("неизвестная раскладка {layout_id}"));
-    }
+    driver::validate_layout_choice(&key, &layout_id).map_err(text)?;
     state.remember_layout(&key, &layout_id);
     Ok(layout_id)
 }
@@ -157,7 +160,7 @@ pub fn run() {
                 .unwrap_or_else(|_| PathBuf::from("keylume-profiles.json"));
             app.manage(AppState {
                 store_path,
-                original: Mutex::new(None),
+                original: Mutex::new(HashMap::new()),
                 layouts: Mutex::new(HashMap::new()),
             });
             Ok(())
