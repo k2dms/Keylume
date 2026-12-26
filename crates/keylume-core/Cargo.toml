@@ -1,0 +1,21 @@
+[package]
+name = "keylume-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Device catalog, Sinowealth lighting protocol and HID transport for Keylume"
+
+[features]
+default = ["hid"]
+hid = ["dep:hidapi"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+hidapi = { version = "2.6", optional = true }
+
+[[bin]]
+name = "keylume-cli"
+path = "src/bin/keylume-cli.rs"
+required-features = ["hid"]
