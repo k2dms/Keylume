@@ -92,20 +92,28 @@ async fn apply_lighting(
 ) -> Result<ApplyResult, String> {
     if let Some(layout_id) = layout_id.as_deref() {
         driver::validate_layout_choice(&key, layout_id).map_err(text)?;
-        if driver::key_uses_saved_layout(&key) {
-            state.remember_layout(&key, layout_id);
-        }
     }
     let mut keyboard = transport::open(&key).map_err(text)?;
+    let mut effective_layout = layout_id.clone();
     if let Some(layout_id) = layout_id.as_deref() {
         driver::validate_session_layout(keyboard.as_ref(), layout_id).map_err(text)?;
+        if driver::key_uses_saved_layout(&key) && keyboard.identified_model().is_none() {
+            state.remember_layout(&key, layout_id);
+        }
+    } else if driver::key_uses_saved_layout(&key) && keyboard.identified_model().is_none() {
+        effective_layout = state.layout_for(&key).filter(|id| !id.is_empty());
+    }
+    if let Some(layout_id) = effective_layout.as_deref() {
+        driver::validate_layout_choice(&key, layout_id).map_err(text)?;
     }
     if state.original_for(&key).is_none() {
         if let Ok((raw, _)) = keyboard.read() {
             state.remember_original(&key, &raw);
         }
     }
-    keyboard.apply(&lighting).map_err(text)
+    keyboard
+        .apply_with_layout(&lighting, effective_layout.as_deref())
+        .map_err(text)
 }
 
 #[tauri::command]

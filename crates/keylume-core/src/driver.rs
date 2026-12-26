@@ -15,6 +15,26 @@ pub trait KeyboardSession {
 
     fn apply(&mut self, lighting: &Lighting) -> Result<ApplyResult, CoreError>;
 
+    /// Applies lighting, taking a manually selected preview layout into account.
+    fn apply_with_layout(
+        &mut self,
+        lighting: &Lighting,
+        layout_id: Option<&str>,
+    ) -> Result<ApplyResult, CoreError> {
+        if let Some(layout_id) = layout_id {
+            validate_layout_choice(self.key(), layout_id)?;
+            if let Some(model) = self.identified_model() {
+                let expected = catalog::device_by_id(model).and_then(|d| d.layout_id);
+                if expected != Some(layout_id) {
+                    return Err(CoreError::Unsupported(format!(
+                        "раскладка {layout_id} не подходит к этой клавиатуре"
+                    )));
+                }
+            }
+        }
+        self.apply(lighting)
+    }
+
     fn restore(&mut self, original: &[u8]) -> Result<ApplyResult, CoreError>;
 
     /// Catalog id when the protocol itself identifies the exact model.
@@ -106,6 +126,11 @@ pub fn validate_layout_choice(key: &str, layout_id: &str) -> Result<(), CoreErro
             "неизвестная раскладка {layout_id}"
         )));
     }
+    if layout_id == "k500-b61" {
+        return Err(CoreError::Unsupported(
+            "K500-B61 доступна только в каталоге: протокол не подтверждён".into(),
+        ));
+    }
     if let Some(spec) = key_protocol(key) {
         if matches!(spec.layouts, LayoutPolicy::Identified) {
             let allowed = catalog::DEVICES.iter().any(|d| {
@@ -150,6 +175,16 @@ pub fn key_uses_saved_layout(key: &str) -> bool {
 
 /// Whether a saved preview layout may override the layout reported by scanning.
 pub fn uses_saved_layout(device: &crate::model::DetectedDevice) -> bool {
+    if device.writable
+        && device.vid == catalog::VID_SINOWEALTH
+        && device.pid == catalog::PID_0049
+        && device
+            .catalog_id
+            .as_deref()
+            .is_some_and(crate::protocol::is_identified_lighting_model)
+    {
+        return false;
+    }
     !protocol_for(device.vid, device.pid)
         .map(|spec| matches!(spec.layouts, LayoutPolicy::Identified))
         .unwrap_or(false)
