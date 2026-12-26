@@ -1,14 +1,16 @@
 # Каталог устройств Keylume
 
-Источник списка: `crates/keylume-core/src/catalog.rs`. В каталоге **51** запись.
+Источник списка: `crates/keylume-core/src/catalog.rs`. В каталоге **59** запись.
 
 Уровни:
 
 - **verified** — проверено на устройстве (сейчас только K500-B94).
-- **experimental** — семья `258a:0049` (запись только после рукопожатия и кадра состояния `b6`) или проводные K500 Pro-B94 и KG98 `258a:010c` (запись только после проверки идентификатора модели).
+- **experimental** — семья `258a:0049` (запись только после рукопожатия и кадра состояния `b6`) или проводные K500 Pro-B94, K500 Pro-B94W Tri-Mode, KG98, K600T B82W и KG75 `258a:010c` (запись только после проверки идентификатора модели).
 - **cataloged** — обнаружение или только список; Keylume не открывает устройство для записи.
 
-USB-имя у плат `258a:0049` обычно общее. K500-B68, K600E-B87W и обе версии KG87 распознаются по идентификатору в ответе на разблокировку, и их раскладка выбирается автоматически. Для остальных плат этой семьи, включая K500-B94, пользователь выбирает раскладку. В каталоге K500-B94 остаётся verified.
+USB-имя у плат `258a:0049` обычно общее. K500-B68, K600E-B87W, обе версии KG87, Air50-B84W, K500-B94W, K500A-B84W, K500E-B108, K500-B61W и KZ75 RGB распознаются по идентификатору в ответе на разблокировку, и их раскладка выбирается автоматически. Для остальных плат этой семьи, включая K500-B94, пользователь выбирает раскладку. В каталоге K500-B94 остаётся verified.
+
+K600G-B97W использует другой формат отчётов; если клавиатура возвращает его идентификатор, Keylume прекращает открытие устройства. Пакет K500-B94 ABNT2 содержит тот же идентификатор и ту же геометрию, что K500-B94, поэтому подключённая плата определяется как K500-B94.
 
 K500-B61 переведена в cataloged: официальный драйвер недоступен для скачивания, а пакет прошивки не подтверждает протокол подсветки. Её раскладка больше не предлагается для записи. Поскольку K500-B61 использует общий USB ID `258a:0049`, а её внутренний идентификатор неизвестен, Keylume не может автоматически отличить подключённую K500-B61 от других неопознанных плат этой семьи.
 
@@ -33,8 +35,12 @@ K500-B61 переведена в cataloged: официальный драйве�
 | `k500e-b108` | 108 | 643×184 | K500E-B108 |
 | `k500-pro` | 95 | 670×232 | K500 Pro-B94 (проводная) |
 | `kg98` | 97 | 709×252 | KG98 (проводная) |
+| `kz75-rgb` | 82 | 568×228 | KZ75 RGB |
+| `k500-pro-b94w` | 95 | 675×239 | K500 Pro-B94W Tri-Mode |
+| `k600t` | 82 | 604×267 | K600T B82W |
+| `kg75` | 80 | 606×257 | KG75 |
 
-Для автоматически определённой платы используется только её раскладка. Для остальных writable-плат `258a:0049` UI предлагает 12 раскладок (без `k500-b61`, `k500-pro` и `kg98`). Раскладка по умолчанию для предпросмотра — `k500-b94`, пока пользователь не подтвердит выбор.
+Для автоматически определённой платы используется только её раскладка. Для остальных writable-плат `258a:0049` UI предлагает 12 раскладок (без `k500-b61`, `kz75-rgb` и раскладок `258a:010c`). Раскладка по умолчанию для предпросмотра — `k500-b94`, пока пользователь не подтвердит выбор.
 
 Нет раскладки: `sinowealth-258a0049`, K600G, GK80, K7 Pro и все cataloged-модели без `layout_id` в таблице ниже.
 
@@ -43,7 +49,7 @@ K500-B61 переведена в cataloged: официальный драйве�
 | VID:PID | Запись | Семейство |
 | --- | --- | --- |
 | `258a:0049` | да, после рукопожатия | `sinowealth-258a-0049` |
-| `258a:010c` | только K500 Pro-B94 и KG98 после проверки идентификатора | `sinowealth-258a-010c` |
+| `258a:010c` | только пять перечисленных ниже моделей `258a:010c` после проверки идентификатора | `sinowealth-258a-010c` |
 | `258a:013b` | нет | `sinowealth-258a-013b` |
 | `258a:002a` | нет | `sinowealth-258a-002a` |
 | `05ac:024f` | нет | `k7-05ac-024f` |
@@ -70,7 +76,7 @@ K500-B61 переведена в cataloged: официальный драйве�
 | `kg87` | Machenike KG87 Tri-Mode | experimental | `258a:0049` | 88 | `kg87` |
 | `kg87-wired` | Machenike KG87 Wired | experimental | `258a:0049` | 89 | `kg87-wired` |
 | `air50-b84w` | Machenike Air50-B84W | experimental | `258a:0049` | 84 | `air50-b84w` |
-| `k600g` | Machenike K600G | experimental | `258a:0049` | 0 | — |
+| `k600g` | Machenike K600G | cataloged | `258a:0049` | 0 | — |
 | `gk80` | Machenike GK80 | experimental | `258a:0049` | 0 | — |
 | `k7-pro` | Machenike K7 Pro | experimental | `258a:0049` | 0 | — |
 | `k500-pro` | Machenike K500 Pro-B94 | experimental | `258a:010c` | 95 | `k500-pro` |
@@ -81,7 +87,7 @@ K500-B61 переведена в cataloged: официальный драйве�
 | `k500b-b87` | Machenike K500B-B87 | cataloged | `258a:013b` | 87 | `k500b-b87` |
 | `k500-b84` | Machenike K500-B84 | cataloged | `258a:002a` | 84 | `k500-b84` |
 | `k7` | Machenike K7 | cataloged | `05ac:024f` | 0 | — |
-| `k600t` | Machenike K600T | cataloged | `3151:4015` | 0 | — |
+| `k600t` | Machenike K600T B82W | experimental | `258a:010c` | 82 | `k600t` |
 | `raid68` | Machenike Raid68 | cataloged | `2e3c:c365` | 68 | — |
 | `k500-m61` | Machenike K500-M61 | cataloged | — | 61 | — |
 | `k500-m81` | Machenike K500-M81 | cataloged | — | 81 | — |
@@ -90,24 +96,34 @@ K500-B61 переведена в cataloged: официальный драйве�
 | `k500w` | Machenike K500W | cataloged | — | 0 | — |
 | `k500f-b81` | Machenike K500F-B81 | cataloged | — | 81 | — |
 | `air50` | Machenike Air50 | cataloged | — | 84 | `air50-b84w` |
-| `k1` | Machenike K1 | cataloged | — | 0 | — |
+| `k1` | Machenike K1 | cataloged | `0c45:5004` | 104 | — |
 | `k600` | Machenike K600 | cataloged | — | 0 | — |
-| `k600-b82w` | Machenike K600-B82W | cataloged | — | 82 | — |
+| `k600-b82w` | Machenike K600-B82W | cataloged | `3151:4015` | 82 | — |
 | `k600e` | Machenike K600E | cataloged | — | 0 | `k600e-b87w` |
-| `k600g-b97w` | Machenike K600G-B97W | cataloged | — | 97 | — |
+| `k600g-b97w` | Machenike K600G-B97W | cataloged | `258a:0049` | 97 | — |
 | `k600s` | Machenike K600S | cataloged | — | 0 | — |
 | `k600-lite` | Machenike K600 Lite | cataloged | — | 100 | — |
 | `k600-gen2` | Machenike K600 Gen2 | cataloged | — | 0 | — |
-| `kg75` | Machenike KG75 | cataloged | — | 82 | — |
-| `kt68` | Machenike KT68 | cataloged | — | 68 | — |
+| `kg75` | Machenike KG75 | experimental | `258a:010c` | 80 | `kg75` |
+| `kt68` | Machenike KT68 | cataloged | `05ac:024f` | 68 | — |
 | `kt68-pro` | Machenike KT68 Pro | cataloged | — | 68 | — |
-| `kt84` | Machenike KT84 | cataloged | — | 84 | — |
-| `kz75` | Machenike KZ75 | cataloged | — | 75 | — |
-| `kz104` | Machenike KZ104 | cataloged | — | 104 | — |
+| `kt84` | Machenike KT84-B84W | cataloged | `0c45:8009` | 84 | — |
+| `kz75` | Machenike KZ75 | cataloged | `258a:013b` | 75 | — |
+| `kz104` | Machenike KZ104 | cataloged | `258a:013b` | 104 | — |
 | `lancer68-pro` | Machenike Lancer68 Pro | cataloged | — | 68 | — |
 | `ck600` | Machenike CK600 | cataloged | — | 0 | — |
 | `k520` | Machenike K520 | cataloged | — | 0 | — |
+| `kz75-rgb` | Machenike KZ75 RGB | experimental | `258a:0049` | 82 | `kz75-rgb` |
+| `k500-pro-b94w` | Machenike K500 Pro-B94W Tri-Mode | experimental | `258a:010c` | 95 | `k500-pro-b94w` |
+| `k500-b94-abnt2` | Machenike K500-B94 ABNT2 | cataloged | `258a:0049` | 95 | — |
+| `k500f-b81-rgb` | Machenike K500F-B81 Wired RGB | cataloged | `258a:010c` | 82 | — |
+| `k500f-b81-white` | Machenike K500F-B81 Wired White | cataloged | `258a:002a` | 82 | — |
+| `k500f-b81w` | Machenike K500F-B81W Tri-Mode | cataloged | `320f:511b` | 81 | — |
+| `k500f-b94w` | Machenike K500F-B94W | cataloged | `258a:010c` | 94 | — |
+| `kt68-smart-screen` | Machenike KT68 Smart Screen | cataloged | `0c45:8006` | 69 | — |
 
-Итого: 1 verified, 16 experimental, 34 cataloged.
+Итого: 1 verified, 19 experimental, 39 cataloged.
 
-K98 Pro, K500F и K500F-B94 используют тот же USB ID `258a:010c`, но остаются cataloged. Беспроводной приёмник KG98 `3554:fa09` и магнитные модели не поддерживаются для записи.
+K98 Pro, K500F, K500F-B94, K500F-B94W и K500F-B81 Wired RGB используют тот же USB ID `258a:010c`, но остаются cataloged. Беспроводной приёмник `3554:fa09` и магнитные модели не поддерживаются для записи.
+
+Официальный драйвер K600T B82W указывает `258a:010C`. Ранее этому устройству был приписан `3151:4015`; этот USB ID указан в официальном драйвере K600-B82W и остаётся только для обнаружения.

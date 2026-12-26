@@ -585,7 +585,7 @@ impl Keyboard {
             return Err(CoreError::Protocol("клавиатура не подтвердила пароль".into()));
         }
         self.identified = identify_response(&buffer[..n.min(buffer.len())]);
-        Ok(())
+        refuse_incompatible_model(self.identified)
     }
 
     fn read_state_raw(&mut self) -> Result<Vec<u8>, CoreError> {
@@ -943,6 +943,28 @@ mod selection_tests {
     }
 
     #[test]
+    fn scans_additional_010c_models_only_as_experimental() {
+        for model in [
+            "k500-pro-b94w",
+            "k600t",
+            "kg75",
+            "k500f-b81-rgb",
+            "k500f-b94w",
+        ] {
+            let interfaces = [iface(0x258A, 0x010C, "a", 0xFF00, 1)];
+            let found = scan_with(&interfaces, DRIVERS, |_, key| Ok(session(key, Some(model))));
+            assert_eq!(found.len(), 1);
+            if matches!(model, "k500f-b81-rgb" | "k500f-b94w") {
+                assert!(!found[0].writable, "{model}");
+            } else {
+                assert!(found[0].writable, "{model}");
+                assert_eq!(found[0].support, SupportTier::Experimental);
+                assert_eq!(found[0].layout_id, model);
+            }
+        }
+    }
+
+    #[test]
     fn identified_protocol_requires_a_supported_matching_model() {
         let interfaces = [iface(0x258A, 0x010C, "a", 0xFF00, 1)];
         for model in [None, Some("k98-pro"), Some("k500-b94"), Some("k500-m61")] {
@@ -1247,6 +1269,89 @@ mod model_0049_tests {
         for id in ["k500-m61", "k500-m81", "k500b-b87", "k500-b84"] {
             assert_eq!(catalog::device_by_id(id).unwrap().support, SupportTier::Cataloged);
         }
+    }
+
+    #[test]
+    fn identifies_remaining_0049_models_and_preserves_their_keys() {
+        let models: &[([u8; 6], &str, &str, usize)] = &[
+            ([2, 0, 0, 0, 1, 0xAB], "air50-b84w", "air50-b84w", 84),
+            ([2, 0, 0, 0, 1, 0x19], "k500-b94w", "k500-b94w", 94),
+            ([2, 0, 0, 0, 1, 0xF2], "k500a-b84w", "k500-b84w", 84),
+            ([2, 0, 0, 0, 1, 0xD4], "k500e-b108", "k500e-b108", 108),
+            ([2, 0, 0, 0, 0, 0x19], "k500-b61w", "k500-b61w", 63),
+            ([2, 0, 0, 0, 1, 0x7A], "kz75-rgb", "kz75-rgb", 82),
+        ];
+        let responses: Vec<_> = models.iter().map(|m| response(m.0)).collect();
+        let found = scan_responses(&responses);
+        assert_eq!(found.len(), models.len());
+        for (device, (id, model, layout, keys)) in found.iter().zip(models) {
+            assert_eq!(identify_response(&response(*id)), Some(*model));
+            assert!(device.writable, "{model}");
+            assert_eq!(device.support, SupportTier::Experimental);
+            assert_eq!(device.catalog_id.as_deref(), Some(*model));
+            assert_eq!(device.layout_id, *layout);
+            assert_eq!(device.layout_choices, vec![layout.to_string()]);
+            assert!(!device.needs_layout_choice);
+            assert!(!crate::driver::uses_saved_layout(device));
+            assert_eq!(catalog::layout(layout).unwrap().keys.len(), *keys);
+
+            let session = IdentifiedSession {
+                key: device.key.clone(),
+                response: response(*id),
+            };
+            assert!(crate::driver::validate_layout_choice(&device.key, layout).is_ok());
+            assert!(crate::driver::validate_session_layout(&session, layout).is_ok());
+            assert!(crate::driver::validate_session_layout(&session, "k500-b94").is_err());
+
+            let mut io = Recorder::default();
+            let lighting = Lighting::default();
+            send_lighting(
+                &mut io,
+                STATE,
+                &lighting,
+                preserves_key_mapping(Some(model), Some(layout)),
+            )
+            .unwrap();
+            let writes: Vec<_> = io
+                .events
+                .iter()
+                .filter(|(kind, _)| kind == "data" || kind == "command")
+                .map(|(_, data)| data.clone())
+                .collect();
+            assert_eq!(
+                writes,
+                vec![
+                    build_profile(lighting.color),
+                    build_commit(STATE, &lighting).unwrap()
+                ],
+                "{model}"
+            );
+            assert!(!preserves_key_mapping(Some("k500-b94"), Some(layout)));
+        }
+    }
+
+    #[test]
+    fn k600g_and_cross_protocol_layouts_are_refused() {
+        let k600g = identify_response(&response([2, 0, 0, 0, 0, 0xE8]));
+        assert_eq!(k600g, Some("k600g-b97w"));
+        assert!(matches!(
+            refuse_incompatible_model(k600g),
+            Err(CoreError::Unsupported(_))
+        ));
+        assert!(!is_identified_lighting_model("k600g-b97w"));
+        for id in [None, Some("k500-b94"), Some("k500-b68"), Some("air50-b84w")] {
+            assert!(refuse_incompatible_model(id).is_ok());
+        }
+        for layout in ["k500-pro-b94w", "k600t", "kg75"] {
+            assert!(crate::driver::validate_layout_choice("258a:0049/a", layout).is_err());
+            assert!(crate::driver::validate_layout_choice("258a:010c/a", layout).is_ok());
+        }
+        let unknown = IdentifiedSession {
+            key: "258a:0049/a".into(),
+            response: [0; 8],
+        };
+        assert!(crate::driver::validate_session_layout(&unknown, "kz75-rgb").is_err());
+        assert!(!catalog::LAYOUT_IDS_0049.contains(&"kz75-rgb"));
     }
 
     #[test]
