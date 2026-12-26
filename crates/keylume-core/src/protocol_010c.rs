@@ -1,7 +1,7 @@
 //! Sinowealth 258a:010c wired lighting protocol (vendor firmware family 24).
 //!
 //! Derived from the official Machenike drivers for K500 Pro-B94 and KG98.
-//! Several other keyboards share these USB ids, so only the two known device
+//! Several other keyboards share these USB ids, so only the known device
 //! identifiers below may receive lighting writes.
 
 use std::time::Duration;
@@ -26,19 +26,28 @@ const SNAPSHOT_LEN: usize = 8 + 6 + CONFIG_LEN + COLORS_LEN;
 
 pub const ID_K500_PRO: [u8; 6] = [0x03, 0x00, 0x00, 0x00, 0x00, 0xF8];
 pub const ID_KG98: [u8; 6] = [0x03, 0x00, 0x00, 0x00, 0x02, 0x1C];
+pub const ID_K500_PRO_B94W: [u8; 6] = [0x03, 0x00, 0x00, 0x00, 0x01, 0x72];
+pub const ID_K600T: [u8; 6] = [0x03, 0x00, 0x00, 0x00, 0x00, 0xDC];
+pub const ID_KG75: [u8; 6] = [0x03, 0x00, 0x00, 0x00, 0x01, 0x9C];
 
-/// Both supported models offer hardware effects 1..=18, with the same ids and
+/// KG75 supports hardware brightness 0..=9; Keylume exposes five levels.
+const KG75_BRIGHTNESS: [u8; 5] = [0, 2, 5, 7, 9];
+
+/// Supported models offer hardware effects 1..=18, with the same ids and
 /// options as the first 18 effects of the K500-B94.
 pub const EFFECTS: &[EffectInfo] = catalog::EFFECTS.split_at(18).0;
 
 pub fn model_for_identity(identity: &[u8]) -> Option<&'static CatalogDevice> {
-    let id = if identity == ID_K500_PRO {
-        "k500-pro"
-    } else if identity == ID_KG98 {
-        "kg98"
-    } else {
-        return None;
-    };
+    let id = [
+        (ID_K500_PRO, "k500-pro"),
+        (ID_KG98, "kg98"),
+        (ID_K500_PRO_B94W, "k500-pro-b94w"),
+        (ID_K600T, "k600t"),
+        (ID_KG75, "kg75"),
+    ]
+    .iter()
+    .find(|(id, _)| identity == id)
+    .map(|(_, model)| *model)?;
     catalog::device_by_id(id).filter(|d| {
         d.vid == Some(catalog::VID_SINOWEALTH)
             && d.pid == Some(catalog::PID_010C)
@@ -122,6 +131,22 @@ pub fn validate_colors(colors: &[u8]) -> Result<(), CoreError> {
 
 fn color_offset(mode: u8, slot: u8) -> usize {
     mode as usize * 21 + slot as usize * 3
+}
+
+fn parse_model_state(
+    identity: &[u8; 6],
+    config: &[u8],
+    colors: &[u8],
+) -> Result<DeviceSnapshot, CoreError> {
+    let mut state = parse_state(config, colors)?;
+    if *identity == ID_KG75 {
+        state.brightness = state.brightness.map(|hardware| {
+            (0..KG75_BRIGHTNESS.len())
+                .min_by_key(|&i| KG75_BRIGHTNESS[i].abs_diff(hardware))
+                .unwrap_or(0) as u8
+        });
+    }
+    Ok(state)
 }
 
 pub fn parse_state(config: &[u8], colors: &[u8]) -> Result<DeviceSnapshot, CoreError> {
@@ -283,7 +308,7 @@ impl<T: FeatureIo> Session010c<T> {
         }
         let (after_config, after_colors) = self.read_blocks()?;
         Ok(ApplyResult {
-            state: parse_state(&after_config, &after_colors)?,
+            state: parse_model_state(&self.identity, &after_config, &after_colors)?,
             verified: after_config == config && after_colors == colors,
         })
     }
@@ -301,7 +326,7 @@ impl<T: FeatureIo> KeyboardSession for Session010c<T> {
     fn read(&mut self) -> Result<(Vec<u8>, DeviceSnapshot), CoreError> {
         self.confirm_identity()?;
         let (config, colors) = self.read_blocks()?;
-        let state = parse_state(&config, &colors)?;
+        let state = parse_model_state(&self.identity, &config, &colors)?;
         let mut raw = Vec::with_capacity(SNAPSHOT_LEN);
         raw.extend_from_slice(SNAPSHOT_MAGIC);
         raw.extend_from_slice(&self.identity);
@@ -337,7 +362,17 @@ impl<T: FeatureIo> KeyboardSession for Session010c<T> {
             let offset = 0x38 + 2 * lighting.mode as usize;
             let current_slot = config[offset + 1] & 0x0F;
             let mut slot = current_slot;
-            if effect.color {
+            let kg75 = self.identity == ID_KG75;
+            if effect.color && kg75 {
+                // The KG75 driver always uses the first colour slot for a single colour.
+                let c = color_offset(lighting.mode, 0);
+                next_colors[c..c + 3].copy_from_slice(&[
+                    lighting.color.r,
+                    lighting.color.g,
+                    lighting.color.b,
+                ]);
+                slot = 0;
+            } else if effect.color {
                 let wanted = [lighting.color.r, lighting.color.g, lighting.color.b];
                 let matches = |s: u8| {
                     let c = color_offset(lighting.mode, s);
@@ -354,7 +389,11 @@ impl<T: FeatureIo> KeyboardSession for Session010c<T> {
                     target
                 };
             }
-            next_config[offset] = lighting.brightness.min(4);
+            next_config[offset] = if kg75 {
+                KG75_BRIGHTNESS[usize::from(lighting.brightness.min(4))]
+            } else {
+                lighting.brightness.min(4)
+            };
             next_config[offset + 1] = (lighting.speed.clamp(1, 4) << 4) | slot;
         }
 
@@ -526,6 +565,8 @@ mod tests {
             [0x03, 0, 0, 0, 0x01, 0xCA],
             [0x03, 0, 0, 0, 0, 0xCD],
             [0x03, 0, 0, 0, 0x02, 0x1D],
+            [0x03, 0, 0, 0, 0, 0x76], // K500F-B81 Wired RGB
+            [0x03, 0, 0, 0, 0, 0x9C], // K500F-B94W
         ] {
             let io = FakeIo::new(id);
             assert!(matches!(
@@ -640,6 +681,63 @@ mod tests {
         io.0.borrow_mut().identity = ID_KG98;
         assert!(session.apply(&lighting(1)).is_err());
         assert!(io.writes().is_empty());
+    }
+
+    #[test]
+    fn additional_010c_models_apply_and_restore_lighting() {
+        for (id, model, keys) in [
+            (ID_K500_PRO_B94W, "k500-pro-b94w", 95),
+            (ID_K600T, "k600t", 82),
+            (ID_KG75, "kg75", 80),
+        ] {
+            let io = FakeIo::new(id);
+            let mut session = Session010c::connect("258a:010c/a".into(), io.clone()).unwrap();
+            assert_eq!(session.identified_model(), Some(model));
+            assert_eq!(catalog::layout(model).unwrap().keys.len(), keys);
+            let (original, _) = session.read().unwrap();
+
+            assert!(session
+                .apply_with_layout(&lighting(1), Some("k500-pro"))
+                .is_err());
+            assert!(session.apply(&lighting(19)).is_err());
+            assert!(io.writes().is_empty());
+
+            for brightness in 0..=4u8 {
+                let mut l = lighting(1);
+                l.brightness = brightness;
+                l.color = Rgb::new(60, 10, 20);
+                let result = session.apply_with_layout(&l, Some(model)).unwrap();
+                assert!(result.verified, "{model}");
+                assert_eq!(result.state.brightness, Some(brightness), "{model}");
+                assert_eq!(result.state.color, Some(l.color), "{model}");
+                let f = io.0.borrow();
+                if model == "kg75" {
+                    assert_eq!(f.config[0x3A], [0, 2, 5, 7, 9][usize::from(brightness)]);
+                    assert_eq!(f.config[0x3B], 0x30);
+                    assert_eq!(&f.colors[21..24], &[60, 10, 20]);
+                } else {
+                    assert_eq!(f.config[0x3A], brightness);
+                    assert_eq!(f.config[0x3B], 0x32);
+                }
+                assert_eq!(f.config[3], 2);
+                assert_eq!(&f.config[126..], &[0x5A, 0xA5]);
+            }
+
+            assert!(session.apply(&lighting(0)).unwrap().verified);
+            assert!(session.restore(&original).unwrap().verified);
+            assert_eq!(session.read().unwrap().0, original);
+        }
+    }
+
+    #[test]
+    fn additional_010c_models_reject_invalid_colour_tables() {
+        for id in [ID_K500_PRO_B94W, ID_K600T, ID_KG75] {
+            let io = FakeIo::new(id);
+            io.0.borrow_mut().colors[510] = 0;
+            let mut session = Session010c::connect("k".into(), io.clone()).unwrap();
+            assert!(session.apply(&lighting(1)).is_err());
+            assert!(io.writes().is_empty());
+        }
     }
 
     #[test]

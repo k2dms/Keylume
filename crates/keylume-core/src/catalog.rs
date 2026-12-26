@@ -46,7 +46,6 @@ pub const EFFECTS: &[EffectInfo] = &[
 
 const NOTE_VERIFIED: &str = "Проверено на устройстве: раскладка, эффекты, цвет, скорость и яркость.";
 const NOTE_0049: &str = "Семейство Sinowealth 258a:0049. Запись только после успешного рукопожатия протокола.";
-const NOTE_0049_CFG: &str = "VID/PID 258a:0049 подтверждены официальным Cfg.ini. На этой модели ещё не проверялось.";
 const NOTE_0049_DRIVER: &str = "Подключение по USB-кабелю. Модель определяется по идентификатору из официального драйвера; назначения клавиш сохраняются. На устройстве не проверялось.";
 const NOTE_CATALOG: &str = "Другое семейство USB. Keylume только узнаёт устройство и не открывает его для записи.";
 const NOTE_010C: &str = "Проводное подключение. Протокол взят из официального драйвера; запись только после проверки идентификатора модели. На устройстве не проверялось.";
@@ -59,18 +58,18 @@ pub const DEVICES: &[CatalogDevice] = &[
     CatalogDevice { id: "k500-b94", brand: "Machenike", model: "K500-B94", support: SupportTier::Verified, protocol: "Sinowealth 258a:0049", keys: 95, note: NOTE_VERIFIED, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b94") },
     CatalogDevice { id: "sinowealth-258a0049", brand: "Sinowealth", model: "Gaming Keyboard 258a:0049", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: NOTE_0049, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
     CatalogDevice { id: "k500-b61", brand: "Machenike", model: "K500-B61", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:0049", keys: 61, note: "Официальный драйвер недоступен для скачивания; протокол не подтверждён. Только каталог.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b61") },
-    CatalogDevice { id: "k500-b61w", brand: "Machenike", model: "K500-B61W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 63, note: NOTE_0049_CFG, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b61w") },
+    CatalogDevice { id: "k500-b61w", brand: "Machenike", model: "K500-B61W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 63, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b61w") },
     CatalogDevice { id: "k500-b68", brand: "Machenike", model: "K500-B68", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 69, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b68") },
-    CatalogDevice { id: "k500-b84w", brand: "Machenike", model: "K500-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: NOTE_0049_CFG, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b84w") },
-    CatalogDevice { id: "k500a-b84w", brand: "Machenike", model: "K500A-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: NOTE_0049_CFG, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b84w") },
+    CatalogDevice { id: "k500-b84w", brand: "Machenike", model: "K500-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: "VID/PID 258a:0049 подтверждены официальным Cfg.ini. На этой модели ещё не проверялось.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b84w") },
+    CatalogDevice { id: "k500a-b84w", brand: "Machenike", model: "K500A-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b84w") },
     CatalogDevice { id: "k500a-b84", brand: "Machenike", model: "K500A-B84", support: SupportTier::Cataloged, protocol: "не реализован", keys: 84, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "k500-b94w", brand: "Machenike", model: "K500-B94W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 94, note: NOTE_0049_CFG, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b94w") },
-    CatalogDevice { id: "k500e-b108", brand: "Machenike", model: "K500E-B108", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 108, note: NOTE_0049_CFG, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500e-b108") },
+    CatalogDevice { id: "k500-b94w", brand: "Machenike", model: "K500-B94W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 94, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b94w") },
+    CatalogDevice { id: "k500e-b108", brand: "Machenike", model: "K500E-B108", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 108, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500e-b108") },
     CatalogDevice { id: "k600e-b87w", brand: "Machenike", model: "K600E-B87W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 88, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k600e-b87w") },
     CatalogDevice { id: "kg87", brand: "Machenike", model: "KG87 Tri-Mode", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 88, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("kg87") },
     CatalogDevice { id: "kg87-wired", brand: "Machenike", model: "KG87 Wired", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 89, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("kg87-wired") },
-    CatalogDevice { id: "air50-b84w", brand: "Machenike", model: "Air50-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: NOTE_0049_CFG, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("air50-b84w") },
-    CatalogDevice { id: "k600g", brand: "Machenike", model: "K600G", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: "Та же семья 258a:0049 по плану поддержки; запись только после рукопожатия.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
+    CatalogDevice { id: "air50-b84w", brand: "Machenike", model: "Air50-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("air50-b84w") },
+    CatalogDevice { id: "k600g", brand: "Machenike", model: "K600G", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:0049", keys: 0, note: "Официальный драйвер K600G-B97W использует другой формат отчётов и записи. Только каталог.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
     CatalogDevice { id: "gk80", brand: "Machenike", model: "GK80", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: "Та же семья 258a:0049 по плану поддержки; запись только после рукопожатия.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
     CatalogDevice { id: "k7-pro", brand: "Machenike", model: "K7 Pro", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: "Та же семья 258a:0049 по плану поддержки; запись только после рукопожатия.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
     CatalogDevice { id: "k500-pro", brand: "Machenike", model: "K500 Pro-B94", support: SupportTier::Experimental, protocol: "Sinowealth 258a:010C", keys: 95, note: NOTE_010C, vid: Some(VID_SINOWEALTH), pid: Some(PID_010C), layout_id: Some("k500-pro") },
@@ -81,32 +80,40 @@ pub const DEVICES: &[CatalogDevice] = &[
     CatalogDevice { id: "k500b-b87", brand: "Machenike", model: "K500B-B87", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:013B", keys: 87, note: "Официальный Cfg.ini указывает 258a:013B. Раскладка есть, запись не выполняется.", vid: Some(VID_SINOWEALTH), pid: Some(PID_013B), layout_id: Some("k500b-b87") },
     CatalogDevice { id: "k500-b84", brand: "Machenike", model: "K500-B84", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:002A", keys: 84, note: "Проводной Cfg.ini указывает 258a:002A. Раскладка есть, запись не выполняется.", vid: Some(VID_SINOWEALTH), pid: Some(PID_002A), layout_id: Some("k500-b84") },
     CatalogDevice { id: "k7", brand: "Machenike", model: "K7", support: SupportTier::Cataloged, protocol: "05AC:024F", keys: 0, note: NOTE_CATALOG, vid: Some(VID_APPLE), pid: Some(PID_K7), layout_id: None },
-    CatalogDevice { id: "k600t", brand: "Machenike", model: "K600T", support: SupportTier::Cataloged, protocol: "3151:4015", keys: 0, note: NOTE_CATALOG, vid: Some(VID_K600T), pid: Some(PID_K600T), layout_id: None },
-    CatalogDevice { id: "raid68", brand: "Machenike", model: "Raid68", support: SupportTier::Cataloged, protocol: "2E3C:C365", keys: 68, note: NOTE_CATALOG, vid: Some(VID_RAID68), pid: Some(PID_RAID68), layout_id: None },
+    CatalogDevice { id: "k600t", brand: "Machenike", model: "K600T B82W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:010C", keys: 82, note: NOTE_KG98, vid: Some(0x258A), pid: Some(0x010C), layout_id: Some("k600t") },
+    CatalogDevice { id: "raid68", brand: "Machenike", model: "Raid68", support: SupportTier::Cataloged, protocol: "2E3C:C365", keys: 68, note: "На странице загрузок указан только веб-конфигуратор; протокол не подтверждён. Только каталог.", vid: Some(VID_RAID68), pid: Some(PID_RAID68), layout_id: None },
     CatalogDevice { id: "k500-m61", brand: "Machenike", model: "K500-M61", support: SupportTier::Cataloged, protocol: "магнитные переключатели", keys: 61, note: "Магнитная модель, отдельный протокол. Только каталог.", vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k500-m81", brand: "Machenike", model: "K500-M81", support: SupportTier::Cataloged, protocol: "магнитные переключатели", keys: 81, note: "Магнитная модель, отдельный протокол. Только каталог.", vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k500", brand: "Machenike", model: "K500", support: SupportTier::Cataloged, protocol: "зависит от комплектации", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k500e", brand: "Machenike", model: "K500E", support: SupportTier::Cataloged, protocol: "зависит от комплектации", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k500w", brand: "Machenike", model: "K500W", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "k500f-b81", brand: "Machenike", model: "K500F-B81", support: SupportTier::Cataloged, protocol: "не реализован", keys: 81, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "k500f-b81", brand: "Machenike", model: "K500F-B81", support: SupportTier::Cataloged, protocol: "не реализован", keys: 81, note: "Проводные версии RGB и с белой подсветкой используют разные протоколы; запись не подтверждена. Только каталог.", vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "air50", brand: "Machenike", model: "Air50", support: SupportTier::Cataloged, protocol: "см. Air50-B84W", keys: 84, note: "В магазине как Air50 / Air50-B84. Живая поддержка только если плата отвечает как 258a:0049.", vid: None, pid: None, layout_id: Some("air50-b84w") },
-    CatalogDevice { id: "k1", brand: "Machenike", model: "K1", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "k1", brand: "Machenike", model: "K1", support: SupportTier::Cataloged, protocol: "0C45:5004", keys: 104, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x0C45), pid: Some(0x5004), layout_id: None },
     CatalogDevice { id: "k600", brand: "Machenike", model: "K600", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "k600-b82w", brand: "Machenike", model: "K600-B82W", support: SupportTier::Cataloged, protocol: "не реализован", keys: 82, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "k600-b82w", brand: "Machenike", model: "K600-B82W", support: SupportTier::Cataloged, protocol: "3151:4015", keys: 82, note: "Официальный драйвер использует отдельный протокол 3151. Запись не выполняется.", vid: Some(0x3151), pid: Some(0x4015), layout_id: None },
     CatalogDevice { id: "k600e", brand: "Machenike", model: "K600E", support: SupportTier::Cataloged, protocol: "см. K600E-B87W", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: Some("k600e-b87w") },
-    CatalogDevice { id: "k600g-b97w", brand: "Machenike", model: "K600G-B97W", support: SupportTier::Cataloged, protocol: "не реализован", keys: 97, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "k600g-b97w", brand: "Machenike", model: "K600G-B97W", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:0049 (прошивка 22)", keys: 97, note: "Другой формат отчётов и последовательность записи. Только каталог.", vid: Some(0x258A), pid: Some(0x0049), layout_id: None },
     CatalogDevice { id: "k600s", brand: "Machenike", model: "K600S", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k600-lite", brand: "Machenike", model: "K600 Lite", support: SupportTier::Cataloged, protocol: "не реализован", keys: 100, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k600-gen2", brand: "Machenike", model: "K600 Gen2", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "kg75", brand: "Machenike", model: "KG75", support: SupportTier::Cataloged, protocol: "не реализован", keys: 82, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "kt68", brand: "Machenike", model: "KT68", support: SupportTier::Cataloged, protocol: "не реализован", keys: 68, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "kg75", brand: "Machenike", model: "KG75", support: SupportTier::Experimental, protocol: "Sinowealth 258a:010C", keys: 80, note: NOTE_KG98, vid: Some(0x258A), pid: Some(0x010C), layout_id: Some("kg75") },
+    CatalogDevice { id: "kt68", brand: "Machenike", model: "KT68", support: SupportTier::Cataloged, protocol: "05AC:024F", keys: 68, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x05AC), pid: Some(0x024F), layout_id: None },
     CatalogDevice { id: "kt68-pro", brand: "Machenike", model: "KT68 Pro", support: SupportTier::Cataloged, protocol: "не реализован", keys: 68, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "kt84", brand: "Machenike", model: "KT84", support: SupportTier::Cataloged, protocol: "не реализован", keys: 84, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "kz75", brand: "Machenike", model: "KZ75", support: SupportTier::Cataloged, protocol: "не реализован", keys: 75, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "kz104", brand: "Machenike", model: "KZ104", support: SupportTier::Cataloged, protocol: "не реализован", keys: 104, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "lancer68-pro", brand: "Machenike", model: "Lancer68 Pro", support: SupportTier::Cataloged, protocol: "не реализован", keys: 68, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "kt84", brand: "Machenike", model: "KT84-B84W", support: SupportTier::Cataloged, protocol: "0C45:8009", keys: 84, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x0C45), pid: Some(0x8009), layout_id: None },
+    CatalogDevice { id: "kz75", brand: "Machenike", model: "KZ75", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:013B", keys: 75, note: "Общий USB ID с другими моделями; идентификатор модели нулевой. Только каталог.", vid: Some(0x258A), pid: Some(0x013B), layout_id: None },
+    CatalogDevice { id: "kz104", brand: "Machenike", model: "KZ104", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:013B", keys: 104, note: "Общий USB ID с другими моделями; идентификатор модели нулевой. Только каталог.", vid: Some(0x258A), pid: Some(0x013B), layout_id: None },
+    CatalogDevice { id: "lancer68-pro", brand: "Machenike", model: "Lancer68 Pro", support: SupportTier::Cataloged, protocol: "не реализован", keys: 68, note: "На странице загрузок указан только веб-конфигуратор; протокол не подтверждён. Только каталог.", vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "ck600", brand: "Machenike", model: "CK600", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
     CatalogDevice { id: "k520", brand: "Machenike", model: "K520", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
+    CatalogDevice { id: "kz75-rgb", brand: "Machenike", model: "KZ75 RGB", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 82, note: NOTE_0049_DRIVER, vid: Some(0x258A), pid: Some(0x0049), layout_id: Some("kz75-rgb") },
+    CatalogDevice { id: "k500-pro-b94w", brand: "Machenike", model: "K500 Pro-B94W Tri-Mode", support: SupportTier::Experimental, protocol: "Sinowealth 258a:010C", keys: 95, note: NOTE_KG98, vid: Some(0x258A), pid: Some(0x010C), layout_id: Some("k500-pro-b94w") },
+    CatalogDevice { id: "k500-b94-abnt2", brand: "Machenike", model: "K500-B94 ABNT2", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:0049", keys: 95, note: "Тот же идентификатор, что у K500-B94; подключённая клавиатура определяется как K500-B94.", vid: Some(0x258A), pid: Some(0x0049), layout_id: None },
+    CatalogDevice { id: "k500f-b81-rgb", brand: "Machenike", model: "K500F-B81 Wired RGB", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 82, note: "Формат записи подсветки отличается от реализованного протокола 258a:010C. Только каталог.", vid: Some(0x258A), pid: Some(0x010C), layout_id: None },
+    CatalogDevice { id: "k500f-b81-white", brand: "Machenike", model: "K500F-B81 Wired White", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:002A", keys: 82, note: "Общий USB ID с K500-B84; идентификатор модели нулевой. Только каталог.", vid: Some(0x258A), pid: Some(0x002A), layout_id: None },
+    CatalogDevice { id: "k500f-b81w", brand: "Machenike", model: "K500F-B81W Tri-Mode", support: SupportTier::Cataloged, protocol: "320F:511B", keys: 81, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x320F), pid: Some(0x511B), layout_id: None },
+    CatalogDevice { id: "k500f-b94w", brand: "Machenike", model: "K500F-B94W", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 94, note: "Официальный драйвер не подтверждает чтение таблицы цветов. Только каталог.", vid: Some(0x258A), pid: Some(0x010C), layout_id: None },
+    CatalogDevice { id: "kt68-smart-screen", brand: "Machenike", model: "KT68 Smart Screen", support: SupportTier::Cataloged, protocol: "0C45:8006", keys: 69, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x0C45), pid: Some(0x8006), layout_id: None },
 ];
 
 pub const VERIFIED_LAYOUT_ID: &str = "k500-b94";
@@ -144,6 +151,10 @@ pub const LAYOUT_IDS: &[&str] = &[
     "k500e-b108",
     "k500-pro",
     "kg98",
+    "kz75-rgb",
+    "k500-pro-b94w",
+    "k600t",
+    "kg75",
 ];
 
 /// USB IDs that Keylume may notice during scan.
@@ -246,6 +257,10 @@ pub fn layout(id: &str) -> Option<Layout> {
         "k500e-b108" => include_str!("../assets/layout-k500e-b108.json"),
         "k500-pro" => include_str!("../assets/layout-k500-pro.json"),
         "kg98" => include_str!("../assets/layout-kg98.json"),
+        "kz75-rgb" => include_str!("../assets/layout-kz75-rgb.json"),
+        "k500-pro-b94w" => include_str!("../assets/layout-k500-pro-b94w.json"),
+        "k600t" => include_str!("../assets/layout-k600t.json"),
+        "kg75" => include_str!("../assets/layout-kg75.json"),
         _ => return None,
     };
     serde_json::from_str(json).ok()
@@ -323,9 +338,52 @@ mod tests {
 
     #[test]
     fn previously_mislabelled_models_are_not_experimental() {
-        for id in ["k500", "k98-pro", "k500-m61", "k500-m81", "k500f", "k500f-b94", "k600t", "raid68", "k500a-b84"] {
+        for id in ["k500", "k98-pro", "k500-m61", "k500-m81", "k500f", "k500f-b94", "k500f-b94w", "k600g", "k600g-b97w", "raid68", "k500a-b84"] {
             let device = device_by_id(id).expect(id);
             assert_eq!(device.support, SupportTier::Cataloged, "{id}");
+        }
+    }
+
+    #[test]
+    fn remaining_unconfirmed_models_stay_catalog_only() {
+        for id in [
+            "k500-b61",
+            "k500-b94-abnt2",
+            "k1",
+            "k500-b84",
+            "k500f-b81-rgb",
+            "k500f-b81-white",
+            "k500f-b81w",
+            "k500f-b94w",
+            "k500b-b87",
+            "k500-m61",
+            "k500-m81",
+            "k600-b82w",
+            "k600g",
+            "k600g-b97w",
+            "kt68",
+            "kt68-smart-screen",
+            "kt84",
+            "kz104",
+            "kz75",
+            "lancer68-pro",
+            "raid68",
+        ] {
+            assert_eq!(
+                device_by_id(id).unwrap().support,
+                SupportTier::Cataloged,
+                "{id}"
+            );
+        }
+        let k600t = device_by_id("k600t").unwrap();
+        assert_eq!((k600t.vid, k600t.pid), (Some(0x258A), Some(0x010C)));
+        let b82 = match_usb(0x3151, 0x4015);
+        assert_eq!(b82.len(), 1);
+        assert_eq!(b82[0].id, "k600-b82w");
+
+        let mut ids = std::collections::BTreeSet::new();
+        for d in DEVICES {
+            assert!(ids.insert(d.id), "duplicate catalog id {}", d.id);
         }
     }
 
@@ -342,6 +400,10 @@ mod tests {
             ("k500e-b108", 108),
             ("k500-pro", 95),
             ("kg98", 97),
+            ("kz75-rgb", 82),
+            ("k500-pro-b94w", 95),
+            ("k600t", 82),
+            ("kg75", 80),
         ] {
             let layout = layout(id).unwrap_or_else(|| panic!("missing layout {id}"));
             assert_eq!(layout.keys.len(), keys, "{id}");
@@ -365,7 +427,7 @@ mod tests {
         assert_eq!(choices, LAYOUT_IDS_0049);
         assert_eq!(choices.len(), 12);
         assert!(!choices.iter().any(|id| id == "k500-pro" || id == "kg98"));
-        assert_eq!(layout_choices_for(VID_SINOWEALTH, PID_010C), vec!["k500-pro", "kg98"]);
+        assert_eq!(layout_choices_for(VID_SINOWEALTH, PID_010C), vec!["k500-pro", "kg98", "k600t", "kg75", "k500-pro-b94w"]);
         assert!(default_layout_id(VID_SINOWEALTH, PID_010C).is_empty());
     }
 }

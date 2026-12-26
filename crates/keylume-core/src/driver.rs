@@ -23,6 +23,11 @@ pub trait KeyboardSession {
     ) -> Result<ApplyResult, CoreError> {
         if let Some(layout_id) = layout_id {
             validate_layout_choice(self.key(), layout_id)?;
+            if layout_id == "kz75-rgb" && self.identified_model() != Some("kz75-rgb") {
+                return Err(CoreError::Unsupported(
+                    "раскладка kz75-rgb не подходит к этой клавиатуре".into(),
+                ));
+            }
             if let Some(model) = self.identified_model() {
                 let expected = catalog::device_by_id(model).and_then(|d| d.layout_id);
                 if expected != Some(layout_id) {
@@ -132,6 +137,13 @@ pub fn validate_layout_choice(key: &str, layout_id: &str) -> Result<(), CoreErro
         ));
     }
     if let Some(spec) = key_protocol(key) {
+        if spec.family == SPEC_0049.family
+            && matches!(layout_id, "k500-pro-b94w" | "k600t" | "kg75")
+        {
+            return Err(CoreError::Unsupported(format!(
+                "раскладка {layout_id} не подходит к этой клавиатуре"
+            )));
+        }
         if matches!(spec.layouts, LayoutPolicy::Identified) {
             let allowed = catalog::DEVICES.iter().any(|d| {
                 d.layout_id == Some(layout_id)
@@ -156,6 +168,11 @@ pub fn validate_session_layout(
     session: &dyn KeyboardSession,
     layout_id: &str,
 ) -> Result<(), CoreError> {
+    if layout_id == "kz75-rgb" && session.identified_model() != Some("kz75-rgb") {
+        return Err(CoreError::Unsupported(
+            "раскладка kz75-rgb не подходит к этой клавиатуре".into(),
+        ));
+    }
     if let Some(model) = session.identified_model() {
         let expected = catalog::device_by_id(model).and_then(|d| d.layout_id);
         if expected != Some(layout_id) {

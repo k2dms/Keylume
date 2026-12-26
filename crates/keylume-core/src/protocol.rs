@@ -30,7 +30,24 @@ const IDENTIFIERS: &[([u8; 6], &str)] = &[
     ([0x02, 0x00, 0x00, 0x00, 0x01, 0xDF], "k600e-b87w"),
     ([0x02, 0x00, 0x00, 0x00, 0x03, 0x39], "kg87"),
     ([0x02, 0x00, 0x00, 0x00, 0x03, 0x3F], "kg87-wired"),
+    ([0x02, 0x00, 0x00, 0x00, 0x01, 0xAB], "air50-b84w"),
+    ([0x02, 0x00, 0x00, 0x00, 0x01, 0x19], "k500-b94w"),
+    ([0x02, 0x00, 0x00, 0x00, 0x01, 0xF2], "k500a-b84w"),
+    ([0x02, 0x00, 0x00, 0x00, 0x01, 0xD4], "k500e-b108"),
+    ([0x02, 0x00, 0x00, 0x00, 0x00, 0x19], "k500-b61w"),
+    ([0x02, 0x00, 0x00, 0x00, 0x01, 0x7A], "kz75-rgb"),
+    ([0x02, 0x00, 0x00, 0x00, 0x00, 0xE8], "k600g-b97w"),
 ];
+
+/// Refuses a recognized keyboard whose firmware uses a different lighting protocol.
+pub fn refuse_incompatible_model(identified: Option<&str>) -> Result<(), CoreError> {
+    if identified == Some("k600g-b97w") {
+        return Err(CoreError::Unsupported(
+            "K600G-B97W использует другой протокол подсветки; запись запрещена".into(),
+        ));
+    }
+    Ok(())
+}
 
 /// Decodes the unlock response: `05 01` followed by the six-byte model identifier.
 pub fn identify_response(response: &[u8]) -> Option<&'static str> {
@@ -45,7 +62,19 @@ pub fn identify_response(response: &[u8]) -> Option<&'static str> {
 
 /// Models whose lighting is written without the K500-B94 key mapping block.
 pub fn is_identified_lighting_model(model: &str) -> bool {
-    matches!(model, "k500-b68" | "k600e-b87w" | "kg87" | "kg87-wired")
+    matches!(
+        model,
+        "k500-b68"
+            | "k600e-b87w"
+            | "kg87"
+            | "kg87-wired"
+            | "air50-b84w"
+            | "k500-b94w"
+            | "k500a-b84w"
+            | "k500e-b108"
+            | "k500-b61w"
+            | "kz75-rgb"
+    )
 }
 
 /// Whether applying lighting should leave the keyboard's `d4` key mapping untouched.
@@ -54,7 +83,14 @@ pub fn preserves_key_mapping(identified: Option<&str>, layout_id: Option<&str>) 
     match identified {
         Some("k500-b94") => false,
         Some(model) if is_identified_lighting_model(model) => true,
-        _ => layout_id.is_some_and(is_identified_lighting_model),
+        // Preserve the previous write sequence for unidentified keyboards whose
+        // user manually selects one of the older preview layouts.
+        _ => layout_id.is_some_and(|id| {
+            matches!(
+                id,
+                "k500-b68" | "k600e-b87w" | "kg87" | "kg87-wired" | "kz75-rgb"
+            )
+        }),
     }
 }
 
