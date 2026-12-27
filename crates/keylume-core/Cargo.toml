@@ -13,7 +13,8 @@ hid = ["dep:hidapi"]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-hidapi = { version = "2.6", optional = true }
+# By default hidapi seizes the keyboard on macOS, so typing would stop.
+hidapi = { version = "2.6", optional = true, features = ["macos-shared-device"] }
 
 [[bin]]
 name = "keylume-cli"
