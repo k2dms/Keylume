@@ -91,3 +91,7 @@ CLI использует те же драйверы протоколов, что
 cargo test --workspace
 npm run build
 ```
+
+## Лицензия
+
+[MIT](LICENSE). Keylume — независимый проект, не связанный с Machenike.
