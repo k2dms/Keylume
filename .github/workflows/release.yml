@@ -70,7 +70,8 @@ jobs:
               target/release/bundle/deb/*.deb
               target/release/bundle/appimage/*.AppImage
           - name: macos
-            os: macos-latest
+            # Intel: arm64 machines are often unavailable. The package is universal.
+            os: macos-26-intel
             args: --target universal-apple-darwin
             files: target/universal-apple-darwin/release/bundle/dmg/*.dmg
     steps:
