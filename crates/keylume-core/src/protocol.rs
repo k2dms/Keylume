@@ -35,14 +35,20 @@ const IDENTIFIERS: &[([u8; 6], &str)] = &[
     ([0x02, 0x00, 0x00, 0x00, 0x01, 0xF2], "k500a-b84w"),
     ([0x02, 0x00, 0x00, 0x00, 0x01, 0xD4], "k500e-b108"),
     ([0x02, 0x00, 0x00, 0x00, 0x00, 0x19], "k500-b61w"),
+    ([0x02, 0x00, 0x00, 0x00, 0x02, 0x09], "k500-b61"),
     ([0x02, 0x00, 0x00, 0x00, 0x01, 0x7A], "kz75-rgb"),
     ([0x02, 0x00, 0x00, 0x00, 0x00, 0xE8], "k600g-b97w"),
 ];
 
 /// Effects of a model whose official driver hides some of the common ones.
 pub fn supported_effects(identified: Option<&str>) -> Option<Vec<u8>> {
-    // `LedMask=0xC0000` in the K600G-B97W `Cfg.ini` hides effects 19 and 20.
-    (identified == Some("k600g-b97w")).then(|| (1..=18).collect())
+    match identified? {
+        // `LedMask=0xC0000` in the K600G-B97W `Cfg.ini` hides effects 19 and 20.
+        "k600g-b97w" => Some((1..=18).collect()),
+        // `LedMask=0x80000` in the K500-B61 `Cfg.ini` hides effect 20.
+        "k500-b61" => Some((1..=19).collect()),
+        _ => None,
+    }
 }
 
 /// Decodes the unlock response: `05 01` followed by the six-byte model identifier.
@@ -69,6 +75,7 @@ pub fn is_identified_lighting_model(model: &str) -> bool {
             | "k500a-b84w"
             | "k500e-b108"
             | "k500-b61w"
+            | "k500-b61"
             | "kz75-rgb"
             | "k600g-b97w"
     )

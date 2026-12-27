@@ -20,7 +20,9 @@ use crate::error::CoreError;
 use crate::model::{ApplyResult, DetectedDevice, DeviceSnapshot, Lighting, Rgb, SupportTier};
 use crate::protocol::*;
 use crate::protocol_010c::{FeatureIo, Session010c};
-use crate::transport_wired::{Driver002a, Driver013b, DriverKt68, DriverWitmod};
+use crate::transport_wired::{
+    Driver002a, Driver013b, DriverEvision, DriverKt68, DriverWitmod, DriverYc3121,
+};
 
 const VENDOR_PAGE: u16 = 0xFF00;
 const SEND_ATTEMPTS: u32 = 4;
@@ -177,6 +179,8 @@ pub static DRIVERS: &[&dyn KeyboardDriver] = &[
     &Driver002a,
     &DriverKt68,
     &DriverWitmod,
+    &DriverEvision,
+    &DriverYc3121,
 ];
 
 fn select_driver(
@@ -831,7 +835,6 @@ mod tests {
         assert!(err.to_string().contains("закрыта"));
         assert!(refuse_non_0049(0x258A, 0x010C).is_err());
         assert!(refuse_unwritable(0x3554, 0xFA09).is_err());
-        assert!(refuse_unwritable(0x3151, 0x4015).is_err());
         assert!(refuse_unwritable(0x2E3C, 0xC365).is_err());
         assert!(refuse_unwritable(0x258A, 0x0049).is_ok());
     }
@@ -921,8 +924,8 @@ mod selection_tests {
             iface(0x258A, 0x010C, "pro", 0xFF00, 1),
             iface(0x258A, 0x010C, "pro", 0xFF00, 2),
             iface(0x258A, 0x010C, "kg98", 0xFF00, 1),
-            iface(0x3151, 0x4015, "other", 0xFF00, 1),
-            iface(0x3151, 0x4015, "other2", 0xFF00, 1),
+            iface(0x2E3C, 0xC365, "other", 0xFF00, 1),
+            iface(0x2E3C, 0xC365, "other2", 0xFF00, 1),
         ];
         let mut probes = Vec::new();
         let found = scan_with(&interfaces, DRIVERS, |driver, key| {
@@ -951,7 +954,7 @@ mod selection_tests {
                 "258a:010c/pro",
                 "258a:010c/kg98",
                 "258a:010c/unknown",
-                "3151:4015/other",
+                "2e3c:c365/other",
             ]
         );
 
@@ -1021,6 +1024,18 @@ mod selection_tests {
             (iface(0x258A, 0x002A, "b", 0xFF00, 1), None, "k500-b84", true),
             (magnetic, Some("k500-m81"), "k500-m81", false),
             (kt68, Some("kt68"), "kt68", false),
+            (
+                iface(0x320F, 0x511B, "e", 0xFF1C, 0x92),
+                Some("k500f-b81w"),
+                "k500f-b81w",
+                false,
+            ),
+            (
+                iface(0x3151, 0x4015, "y", 0xFFFF, 2),
+                Some("k600-b82w"),
+                "k600-b82w",
+                false,
+            ),
         ];
         for (interface, model, layout, needs_choice) in cases {
             let found = scan_with(&[interface], DRIVERS, |_, key| Ok(session(key, model)));
@@ -1100,8 +1115,6 @@ mod selection_tests {
         for key in [
             "0c45:8009/a",
             "0c45:5004/a",
-            "320f:511b/a",
-            "3151:4015/a",
             "2e3c:c365/a",
             "3554:fa09/a",
         ] {
@@ -1114,7 +1127,11 @@ mod selection_tests {
     fn layout_selection_respects_identified_model() {
         use crate::driver::{validate_layout_choice, validate_session_layout};
         assert!(validate_layout_choice("258a:0049/a", "k500-b68").is_ok());
-        assert!(validate_layout_choice("258a:0049/a", "k500-b61").is_err());
+        assert!(validate_layout_choice("258a:0049/a", "k500f-b81w").is_err());
+        assert!(validate_layout_choice("258a:0049/a", "k600-b82w").is_err());
+        assert!(validate_layout_choice("320f:511b/a", "k500f-b81w").is_ok());
+        assert!(validate_layout_choice("3151:4015/a", "k600-b82w").is_ok());
+        assert!(validate_layout_choice("3151:4015/a", "k500f-b81w").is_err());
         assert!(validate_layout_choice("258a:010c/a", "kg98").is_ok());
         assert!(validate_layout_choice("258a:010c/a", "k500-b94").is_err());
         assert!(validate_layout_choice("258a:0049/a", "missing").is_err());
@@ -1322,9 +1339,9 @@ mod model_0049_tests {
     }
 
     #[test]
-    fn unconfirmed_b61_is_catalog_only() {
+    fn b61_layout_requires_an_identified_keyboard() {
         let b61 = catalog::device_by_id("k500-b61").unwrap();
-        assert_eq!(b61.support, SupportTier::Cataloged);
+        assert_eq!(b61.support, SupportTier::Experimental);
         assert!(!catalog::LAYOUT_IDS_0049.contains(&"k500-b61"));
         assert!(catalog::layout("k500-b61").is_some());
         let mut session = IdentifiedSession {
@@ -1345,6 +1362,7 @@ mod model_0049_tests {
             ([2, 0, 0, 0, 1, 0xF2], "k500a-b84w", "k500-b84w", 84),
             ([2, 0, 0, 0, 1, 0xD4], "k500e-b108", "k500e-b108", 108),
             ([2, 0, 0, 0, 0, 0x19], "k500-b61w", "k500-b61w", 63),
+            ([2, 0, 0, 0, 2, 0x09], "k500-b61", "k500-b61", 61),
             ([2, 0, 0, 0, 1, 0x7A], "kz75-rgb", "kz75-rgb", 82),
             ([2, 0, 0, 0, 0, 0xE8], "k600g-b97w", "k600g-b97w", 97),
         ];
@@ -1398,11 +1416,14 @@ mod model_0049_tests {
     }
 
     #[test]
-    fn k600g_hides_unavailable_effects() {
+    fn models_hide_unavailable_effects() {
         let k600g = identify_response(&response([2, 0, 0, 0, 0, 0xE8]));
         assert_eq!(supported_effects(k600g), Some((1..=18).collect()));
         assert!(ensure_supported(k600g, 19).is_err());
         assert!(ensure_supported(k600g, 18).is_ok() && ensure_supported(k600g, 0).is_ok());
+        let b61 = identify_response(&response([2, 0, 0, 0, 2, 0x09]));
+        assert_eq!(supported_effects(b61), Some((1..=19).collect()));
+        assert!(ensure_supported(b61, 20).is_err() && ensure_supported(b61, 19).is_ok());
         assert!(ensure_supported(None, 20).is_ok());
         assert_eq!(supported_effects(Some("k500-b94")), None);
         assert_eq!(supported_effects(None), None);

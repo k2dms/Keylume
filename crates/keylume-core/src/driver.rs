@@ -9,7 +9,9 @@ use crate::error::CoreError;
 use crate::model::{
     ApplyResult, CatalogDevice, DeviceSnapshot, EffectInfo, Lighting, SupportTier,
 };
-use crate::{protocol_byk901, protocol_kt68, protocol_witmod};
+use crate::{
+    protocol_byk901, protocol_evision, protocol_kt68, protocol_witmod, protocol_yc3121,
+};
 
 /// An open keyboard, independent of the HID reports its protocol uses.
 pub trait KeyboardSession {
@@ -158,6 +160,26 @@ pub static SPEC_WITMOD: ProtocolSpec = ProtocolSpec {
     restores_color: true,
 };
 
+pub static SPEC_EVISION: ProtocolSpec = ProtocolSpec {
+    family: "evision-320f-511b",
+    usb_ids: &[(catalog::VID_EVISION, catalog::PID_K500F_B81W)],
+    effects: protocol_evision::EFFECTS,
+    layout_effects: &[],
+    layouts: LayoutPolicy::Identified,
+    models: &[],
+    restores_color: true,
+};
+
+pub static SPEC_YC3121: ProtocolSpec = ProtocolSpec {
+    family: "yc3121-3151-4015",
+    usb_ids: &[(catalog::VID_K600, catalog::PID_K600)],
+    effects: protocol_yc3121::EFFECTS,
+    layout_effects: &[],
+    layouts: LayoutPolicy::Identified,
+    models: &[],
+    restores_color: true,
+};
+
 /// Protocols implemented by Keylume. USB ids absent from this list are never opened.
 pub static PROTOCOLS: &[&ProtocolSpec] = &[
     &SPEC_0049,
@@ -166,6 +188,8 @@ pub static PROTOCOLS: &[&ProtocolSpec] = &[
     &SPEC_002A,
     &SPEC_KT68,
     &SPEC_WITMOD,
+    &SPEC_EVISION,
+    &SPEC_YC3121,
 ];
 
 pub fn protocol_for(vid: u16, pid: u16) -> Option<&'static ProtocolSpec> {
@@ -221,10 +245,12 @@ const FOREIGN_LAYOUTS_0049: &[&str] = &[
     "k500-m61",
     "k500-m81",
     "kt68",
+    "k500f-b81w",
+    "k600-b82w",
 ];
 
 /// Layouts accepted only when the keyboard itself reports that model.
-const IDENTIFIED_LAYOUTS_0049: &[&str] = &["kz75-rgb", "k600g-b97w"];
+const IDENTIFIED_LAYOUTS_0049: &[&str] = &["kz75-rgb", "k600g-b97w", "k500-b61"];
 
 /// Checks a preview layout before it is remembered for a device.
 /// 258a:0049 keyboards retain their existing permissive behaviour.
@@ -233,11 +259,6 @@ pub fn validate_layout_choice(key: &str, layout_id: &str) -> Result<(), CoreErro
         return Err(CoreError::Unsupported(format!(
             "неизвестная раскладка {layout_id}"
         )));
-    }
-    if layout_id == "k500-b61" {
-        return Err(CoreError::Unsupported(
-            "K500-B61 доступна только в каталоге: протокол не подтверждён".into(),
-        ));
     }
     if let Some(spec) = key_protocol(key) {
         if spec.family == SPEC_0049.family
