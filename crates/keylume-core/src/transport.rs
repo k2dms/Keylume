@@ -20,6 +20,7 @@ use crate::error::CoreError;
 use crate::model::{ApplyResult, DetectedDevice, DeviceSnapshot, Lighting, Rgb, SupportTier};
 use crate::protocol::*;
 use crate::protocol_010c::{FeatureIo, Session010c};
+use crate::transport_wired::{Driver002a, Driver013b, DriverKt68, DriverWitmod};
 
 const VENDOR_PAGE: u16 = 0xFF00;
 const SEND_ATTEMPTS: u32 = 4;
@@ -27,11 +28,11 @@ const RETRY_DELAY: Duration = Duration::from_millis(40);
 const DATA_PROBE_ROUNDS: u32 = 6;
 const DATA_PROBE_DELAY: Duration = Duration::from_millis(250);
 
-fn hid_error(error: hidapi::HidError) -> CoreError {
+pub(crate) fn hid_error(error: hidapi::HidError) -> CoreError {
     CoreError::Hid(error.to_string())
 }
 
-fn open_path(api: &HidApi, path: &str) -> Result<HidDevice, CoreError> {
+pub(crate) fn open_path(api: &HidApi, path: &str) -> Result<HidDevice, CoreError> {
     let path = CString::new(path).map_err(|e| CoreError::Hid(e.to_string()))?;
     api.open_path(path.as_c_str()).map_err(hid_error)
 }
@@ -124,7 +125,7 @@ pub struct HidInterface {
     pub interface_number: i32,
 }
 
-fn scan_interfaces(api: &HidApi) -> Vec<HidInterface> {
+pub(crate) fn scan_interfaces(api: &HidApi) -> Vec<HidInterface> {
     api.device_list()
         .filter(|info| {
             let ids = (info.vendor_id(), info.product_id());
@@ -169,10 +170,17 @@ pub trait KeyboardDriver: Sync {
 struct Driver0049;
 struct Driver010c;
 
-pub static DRIVERS: &[&dyn KeyboardDriver] = &[&Driver0049, &Driver010c];
+pub static DRIVERS: &[&dyn KeyboardDriver] = &[
+    &Driver0049,
+    &Driver010c,
+    &Driver013b,
+    &Driver002a,
+    &DriverKt68,
+    &DriverWitmod,
+];
 
-fn select_driver<'a>(
-    drivers: &[&'a dyn KeyboardDriver],
+fn select_driver(
+    drivers: &[&dyn KeyboardDriver],
     vid: u16,
     pid: u16,
 ) -> Result<usize, CoreError> {
@@ -306,6 +314,18 @@ fn locate_channels(api: &HidApi, key: &str) -> Option<Channels> {
     }
     let cmd = cmd?;
 
+    // The data collection often ignores GET_FEATURE report 6 until the board has
+    // been unlocked and asked for a state block. Probe that path before scanning.
+    if let Ok(handle) = open_path(api, &cmd) {
+        let _ = handle.send_feature_report(&PASSWORD_FRAME);
+        sleep(Duration::from_millis(30));
+        let mut ack = [0u8; 8];
+        ack[0] = 0x05;
+        let _ = handle.get_feature_report(&mut ack);
+        let _ = handle.send_feature_report(&HANDSHAKE_FRAME);
+        sleep(Duration::from_millis(40));
+    }
+
     let others: Vec<&HidInterface> = devices.iter().filter(|d| d.path != cmd).collect();
     for round in 0..DATA_PROBE_ROUNDS {
         for device in &others {
@@ -373,6 +393,7 @@ fn detected(
             }
         },
         model: None,
+        effect_ids: None,
     }
 }
 
@@ -452,9 +473,9 @@ fn scan_with(
                         .identified_model()
                         .and_then(catalog::device_by_id)
                         .filter(|m| {
-                            m.vid == Some(info.vid)
-                                && m.pid == Some(info.pid)
-                                && m.support != SupportTier::Cataloged
+                            driver.spec().serves(m)
+                                && m.vid.is_none_or(|vid| vid == info.vid)
+                                && m.pid.is_none_or(|pid| pid == info.pid)
                                 && m.layout_id.and_then(catalog::layout).is_some()
                         });
                     if let Some(model) = model {
@@ -472,6 +493,7 @@ fn scan_with(
             }
             if enabled {
                 device.writable = true;
+                device.effect_ids = session.supported_effects();
                 device.support = SupportTier::Experimental;
                 if device.model.is_none() {
                     device.display_name = format!("Клавиатура {}", family_name(info.vid, info.pid));
@@ -585,7 +607,7 @@ impl Keyboard {
             return Err(CoreError::Protocol("клавиатура не подтвердила пароль".into()));
         }
         self.identified = identify_response(&buffer[..n.min(buffer.len())]);
-        refuse_incompatible_model(self.identified)
+        Ok(())
     }
 
     fn read_state_raw(&mut self) -> Result<Vec<u8>, CoreError> {
@@ -618,6 +640,7 @@ impl Keyboard {
         lighting: &Lighting,
         layout_id: Option<&str>,
     ) -> Result<ApplyResult, CoreError> {
+        ensure_supported(self.identified, lighting.mode)?;
         let preserve = preserves_key_mapping(self.identified, layout_id);
         let mut lighting = lighting.clone();
         lighting.sanitize();
@@ -693,8 +716,22 @@ impl KeyboardSession for Keyboard {
         self.identified.filter(|id| is_identified_lighting_model(id))
     }
 
+    fn supported_effects(&self) -> Option<Vec<u8>> {
+        supported_effects(self.identified)
+    }
+
     fn restore(&mut self, original: &[u8]) -> Result<ApplyResult, CoreError> {
         Keyboard::restore(self, original)
+    }
+}
+
+/// Refuses effects the identified model does not have.
+fn ensure_supported(identified: Option<&str>, mode: u8) -> Result<(), CoreError> {
+    match supported_effects(identified) {
+        Some(effects) if mode != 0 && !effects.contains(&mode) => Err(CoreError::Unsupported(
+            format!("эффект {mode} не поддерживается этой клавиатурой"),
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -733,7 +770,7 @@ fn send_lighting(
             "клавиатура ответила не в формате b6/b8/d4; запись шаблона K500-B94 запрещена".into(),
         ));
     }
-    let profile = build_profile(lighting.color);
+    let profile = build_effect_profile(lighting.mode, lighting.color);
     let commit = build_commit(state, lighting)?;
     let settings = build_settings();
     if !is_family_frame(&profile) || !is_family_frame(&settings) || !is_family_frame(&commit) {
@@ -790,11 +827,10 @@ mod tests {
 
     #[test]
     fn catalog_only_open_is_refused_without_hardware() {
-        let err = refuse_unwritable(0x258A, 0x013B).unwrap_err();
+        let err = refuse_unwritable(0x0C45, 0x8009).unwrap_err();
         assert!(err.to_string().contains("закрыта"));
         assert!(refuse_non_0049(0x258A, 0x010C).is_err());
         assert!(refuse_unwritable(0x3554, 0xFA09).is_err());
-        assert!(refuse_unwritable(0x05AC, 0x024F).is_err());
         assert!(refuse_unwritable(0x3151, 0x4015).is_err());
         assert!(refuse_unwritable(0x2E3C, 0xC365).is_err());
         assert!(refuse_unwritable(0x258A, 0x0049).is_ok());
@@ -885,8 +921,8 @@ mod selection_tests {
             iface(0x258A, 0x010C, "pro", 0xFF00, 1),
             iface(0x258A, 0x010C, "pro", 0xFF00, 2),
             iface(0x258A, 0x010C, "kg98", 0xFF00, 1),
-            iface(0x258A, 0x013B, "other", 0xFF00, 1),
-            iface(0x258A, 0x013B, "other2", 0xFF00, 1),
+            iface(0x3151, 0x4015, "other", 0xFF00, 1),
+            iface(0x3151, 0x4015, "other2", 0xFF00, 1),
         ];
         let mut probes = Vec::new();
         let found = scan_with(&interfaces, DRIVERS, |driver, key| {
@@ -915,7 +951,7 @@ mod selection_tests {
                 "258a:010c/pro",
                 "258a:010c/kg98",
                 "258a:010c/unknown",
-                "258a:013b/other",
+                "3151:4015/other",
             ]
         );
 
@@ -975,6 +1011,37 @@ mod selection_tests {
     }
 
     #[test]
+    fn scans_new_protocols_as_experimental() {
+        let mut magnetic = iface(0x0416, 0x7372, "m", 0xFF1B, 1);
+        magnetic.interface_number = 3;
+        let mut kt68 = iface(0x05AC, 0x024F, "t", 1, 6);
+        kt68.product = "KT68 RGB".into();
+        let cases = [
+            (iface(0x258A, 0x013B, "a", 0xFF00, 1), None, "k500b-b87", true),
+            (iface(0x258A, 0x002A, "b", 0xFF00, 1), None, "k500-b84", true),
+            (magnetic, Some("k500-m81"), "k500-m81", false),
+            (kt68, Some("kt68"), "kt68", false),
+        ];
+        for (interface, model, layout, needs_choice) in cases {
+            let found = scan_with(&[interface], DRIVERS, |_, key| Ok(session(key, model)));
+            assert_eq!(found.len(), 1);
+            assert!(found[0].writable, "{layout}");
+            assert_eq!(found[0].support, SupportTier::Experimental);
+            assert_eq!(found[0].layout_id, layout);
+            assert_eq!(found[0].needs_layout_choice, needs_choice);
+            assert_eq!(found[0].catalog_id.is_some(), !needs_choice);
+        }
+    }
+
+    #[test]
+    fn keyboards_sharing_the_kt68_usb_id_are_not_opened() {
+        let interfaces = [iface(0x05AC, 0x024F, "k7", 1, 6)];
+        let found = scan_with(&interfaces, DRIVERS, |_, _| panic!("must not probe"));
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].writable);
+    }
+
+    #[test]
     fn lists_devices_without_control_collections() {
         let interfaces = [
             iface(0x258A, 0x0049, "a", 1, 6),
@@ -992,7 +1059,9 @@ mod selection_tests {
         family: "test-protocol",
         usb_ids: &[(0x1234, 0x5678)],
         effects: &[],
+        layout_effects: &[],
         layouts: LayoutPolicy::Choice(&["kg87"]),
+        models: &[],
         restores_color: false,
     };
 
@@ -1029,9 +1098,9 @@ mod selection_tests {
     #[test]
     fn unregistered_devices_are_refused_before_opening() {
         for key in [
-            "258a:013b/a",
-            "258a:002a/a",
-            "05ac:024f/a",
+            "0c45:8009/a",
+            "0c45:5004/a",
+            "320f:511b/a",
             "3151:4015/a",
             "2e3c:c365/a",
             "3554:fa09/a",
@@ -1193,7 +1262,7 @@ mod model_0049_tests {
     #[test]
     fn new_models_preserve_key_mappings_and_b94_keeps_original_writes() {
         let lighting = Lighting::default();
-        let profile = build_profile(lighting.color);
+        let profile = build_effect_profile(lighting.mode, lighting.color);
         let commit = build_commit(STATE, &lighting).unwrap();
         let legacy = vec![
             ("data".to_string(), profile.clone()),
@@ -1266,9 +1335,6 @@ mod model_0049_tests {
             session.apply_with_layout(&Lighting::default(), Some("k500-b61")),
             Err(CoreError::Unsupported(_))
         ));
-        for id in ["k500-m61", "k500-m81", "k500b-b87", "k500-b84"] {
-            assert_eq!(catalog::device_by_id(id).unwrap().support, SupportTier::Cataloged);
-        }
     }
 
     #[test]
@@ -1280,6 +1346,7 @@ mod model_0049_tests {
             ([2, 0, 0, 0, 1, 0xD4], "k500e-b108", "k500e-b108", 108),
             ([2, 0, 0, 0, 0, 0x19], "k500-b61w", "k500-b61w", 63),
             ([2, 0, 0, 0, 1, 0x7A], "kz75-rgb", "kz75-rgb", 82),
+            ([2, 0, 0, 0, 0, 0xE8], "k600g-b97w", "k600g-b97w", 97),
         ];
         let responses: Vec<_> = models.iter().map(|m| response(m.0)).collect();
         let found = scan_responses(&responses);
@@ -1321,7 +1388,7 @@ mod model_0049_tests {
             assert_eq!(
                 writes,
                 vec![
-                    build_profile(lighting.color),
+                    build_effect_profile(lighting.mode, lighting.color),
                     build_commit(STATE, &lighting).unwrap()
                 ],
                 "{model}"
@@ -1331,17 +1398,18 @@ mod model_0049_tests {
     }
 
     #[test]
-    fn k600g_and_cross_protocol_layouts_are_refused() {
+    fn k600g_hides_unavailable_effects() {
         let k600g = identify_response(&response([2, 0, 0, 0, 0, 0xE8]));
-        assert_eq!(k600g, Some("k600g-b97w"));
-        assert!(matches!(
-            refuse_incompatible_model(k600g),
-            Err(CoreError::Unsupported(_))
-        ));
-        assert!(!is_identified_lighting_model("k600g-b97w"));
-        for id in [None, Some("k500-b94"), Some("k500-b68"), Some("air50-b84w")] {
-            assert!(refuse_incompatible_model(id).is_ok());
-        }
+        assert_eq!(supported_effects(k600g), Some((1..=18).collect()));
+        assert!(ensure_supported(k600g, 19).is_err());
+        assert!(ensure_supported(k600g, 18).is_ok() && ensure_supported(k600g, 0).is_ok());
+        assert!(ensure_supported(None, 20).is_ok());
+        assert_eq!(supported_effects(Some("k500-b94")), None);
+        assert_eq!(supported_effects(None), None);
+    }
+
+    #[test]
+    fn cross_protocol_layouts_are_refused() {
         for layout in ["k500-pro-b94w", "k600t", "kg75"] {
             assert!(crate::driver::validate_layout_choice("258a:0049/a", layout).is_err());
             assert!(crate::driver::validate_layout_choice("258a:010c/a", layout).is_ok());
@@ -1351,6 +1419,7 @@ mod model_0049_tests {
             response: [0; 8],
         };
         assert!(crate::driver::validate_session_layout(&unknown, "kz75-rgb").is_err());
+        assert!(crate::driver::validate_session_layout(&unknown, "k600g-b97w").is_err());
         assert!(!catalog::LAYOUT_IDS_0049.contains(&"kz75-rgb"));
     }
 

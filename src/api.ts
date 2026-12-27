@@ -45,6 +45,8 @@ export interface DetectedDevice {
   writable: boolean;
   catalogId?: string | null;
   model?: string | null;
+  /** Effects this keyboard supports when narrower than the protocol list. */
+  effectIds?: number[];
 }
 
 export interface EffectInfo {
@@ -88,6 +90,8 @@ export interface Layout {
 
 export interface ProtocolCapabilities {
   effects: EffectInfo[];
+  /** Effects of layouts whose firmware numbers them differently. */
+  layoutEffects?: Record<string, EffectInfo[]>;
   fixedLayout: boolean;
   restoresColor: boolean;
 }
@@ -105,7 +109,6 @@ export interface Profiles {
 
 export const EMPTY_PROFILES: Profiles = { slots: [null, null, null] };
 
-export const EFFECT_COUNT = 20;
 export const OFF_MODE = 0;
 
 /** Vendor default base colour, written by the "restore original" action. */
@@ -125,19 +128,22 @@ export interface ColorPreset {
   hex: string;
 }
 
+/** The seven colours of the official K500-B94 app, plus the Keylume default. */
 export const COLOR_PRESETS: ColorPreset[] = [
+  { name: "Красный", hex: "#FF0000" },
+  { name: "Жёлтый", hex: "#FFFF00" },
+  { name: "Зелёный", hex: "#00FF00" },
+  { name: "Голубой", hex: "#00FFFF" },
+  { name: "Синий", hex: "#0000FF" },
+  { name: "Пурпурный", hex: "#FF00FF" },
+  { name: "Белый", hex: "#FFFFFF" },
   { name: "Янтарный", hex: "#FFB03A" },
-  { name: "Алый", hex: "#FF5449" },
-  { name: "Розовый", hex: "#FF4D93" },
-  { name: "Сиреневый", hex: "#A66BFF" },
-  { name: "Синий", hex: "#4F86FF" },
-  { name: "Бирюзовый", hex: "#2FD3C4" },
-  { name: "Зелёный", hex: "#5BE36B" },
-  { name: "Тёплый белый", hex: "#F5EDE0" },
 ];
 
+export const MAX_BRIGHTNESS = 4;
+
 export function clampBrightness(value: number): number {
-  return Math.min(4, Math.max(0, Math.round(value)));
+  return Math.min(MAX_BRIGHTNESS, Math.max(0, Math.round(value)));
 }
 
 export function clampSpeed(value: number): number {
@@ -178,29 +184,41 @@ export function protocolFor(
   return catalog.protocols?.[device.protocolFamily] ?? null;
 }
 
+/** Effects the selected keyboard can show with the chosen layout. */
+export function effectsFor(
+  catalog: CatalogSnapshot | null,
+  device: DetectedDevice | null,
+  layoutId: string | null,
+): EffectInfo[] {
+  const protocol = protocolFor(catalog, device);
+  const base = (layoutId && protocol?.layoutEffects?.[layoutId]) || protocol?.effects || catalog?.effects || [];
+  const ids = device?.effectIds;
+  return ids ? base.filter((effect) => ids.includes(effect.id)) : base;
+}
+
+/** Closest supported effect: the preferred one, then the default, then the first in the list. */
+export function supportedMode(effects: EffectInfo[], preferred: number): number {
+  const has = (id: number) => effects.some((effect) => effect.id === id);
+  if (has(preferred)) return preferred;
+  if (has(DEFAULT_LIGHTING.mode)) return DEFAULT_LIGHTING.mode;
+  return effects[0]?.id ?? DEFAULT_LIGHTING.mode;
+}
+
 /** Turns a device state read into a draft, keeping the local colour when the keyboard reports none. */
 export function lightingFromSnapshot(
   snapshot: DeviceSnapshot,
-  localColor: Rgb,
-  fallbackMode: number,
-  fallbackBrightness: number,
-  fallbackSpeed: number,
-  effects?: EffectInfo[],
+  local: Lighting,
+  effects: EffectInfo[],
 ): Lighting {
-  const color = snapshot.color ?? localColor;
-  const brightness = clampBrightness(snapshot.brightness ?? fallbackBrightness);
-  const speed = clampSpeed(snapshot.speed ?? fallbackSpeed);
-  if (snapshot.mode === OFF_MODE) {
-    return { mode: OFF_MODE, brightness, speed, color };
-  }
-  const supported = effects
-    ? effects.some((effect) => effect.id === snapshot.mode)
-    : snapshot.mode >= 1 && snapshot.mode <= EFFECT_COUNT;
-  if (supported) {
+  const color = snapshot.color ?? local.color;
+  const mode = supportedMode(effects, local.mode);
+  const brightness = clampBrightness(snapshot.brightness ?? local.brightness);
+  const speed = clampSpeed(snapshot.speed ?? local.speed);
+  if (snapshot.mode === OFF_MODE || effects.some((effect) => effect.id === snapshot.mode)) {
     return { mode: snapshot.mode, brightness, speed, color };
   }
   // Game mode (vendor mode 21) is not an effect: offer the last lit effect instead.
-  return { mode: fallbackMode, brightness: fallbackBrightness, speed: fallbackSpeed, color };
+  return { ...local, mode, color };
 }
 
 export function deviceUsbId(device: DetectedDevice): string {

@@ -6,8 +6,13 @@ pub mod error;
 pub mod model;
 pub mod protocol;
 pub mod protocol_010c;
+pub mod protocol_byk901;
+pub mod protocol_kt68;
+pub mod protocol_witmod;
 pub mod store;
 #[cfg(feature = "hid")]
 pub mod transport;
+#[cfg(feature = "hid")]
+mod transport_wired;
 
 pub use error::CoreError;

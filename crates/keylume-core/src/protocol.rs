@@ -39,14 +39,10 @@ const IDENTIFIERS: &[([u8; 6], &str)] = &[
     ([0x02, 0x00, 0x00, 0x00, 0x00, 0xE8], "k600g-b97w"),
 ];
 
-/// Refuses a recognized keyboard whose firmware uses a different lighting protocol.
-pub fn refuse_incompatible_model(identified: Option<&str>) -> Result<(), CoreError> {
-    if identified == Some("k600g-b97w") {
-        return Err(CoreError::Unsupported(
-            "K600G-B97W использует другой протокол подсветки; запись запрещена".into(),
-        ));
-    }
-    Ok(())
+/// Effects of a model whose official driver hides some of the common ones.
+pub fn supported_effects(identified: Option<&str>) -> Option<Vec<u8>> {
+    // `LedMask=0xC0000` in the K600G-B97W `Cfg.ini` hides effects 19 and 20.
+    (identified == Some("k600g-b97w")).then(|| (1..=18).collect())
 }
 
 /// Decodes the unlock response: `05 01` followed by the six-byte model identifier.
@@ -74,6 +70,7 @@ pub fn is_identified_lighting_model(model: &str) -> bool {
             | "k500e-b108"
             | "k500-b61w"
             | "kz75-rgb"
+            | "k600g-b97w"
     )
 }
 
@@ -105,10 +102,26 @@ pub const OFFSET_GAME_FLAG: usize = 20;
 pub const OFFSET_MODE: usize = 21;
 /// Base colour inside the profile frame: R, G, B.
 pub const OFFSET_BASE_COLOR: usize = 29;
+/// Seven RGB colours per effect in the profile frame.
+pub const EFFECT_COLORS_LEN: usize = 21;
 /// Twenty `(tag, packed)` pairs, one per firmware effect, start at this offset.
 pub const PAIRS_START: usize = 38;
-/// First byte of a pair. The vendor driver writes `0x07` for every effect it commits.
-pub const PAIR_TAG: u8 = 0x07;
+/// Pair tag for a colour-capable effect. The vendor driver writes `0x00` when the RGB
+/// checkbox is off, so the firmware paints the chosen base colour on every key.
+pub const PAIR_TAG_SOLID: u8 = 0x00;
+/// Pair tag used by the vendor RGB checkbox and by rainbow effects that ignore a
+/// custom colour. Writing this tag on Fixed on lights every key from the per-key
+/// rainbow map instead of a steady colour.
+pub const PAIR_TAG_RGB: u8 = 0x07;
+
+/// Tag written into the active effect pair. Colour effects follow the vendor RGB-off
+/// path; effects that do not take a custom colour keep the rainbow tag.
+pub fn pair_tag(mode: u8) -> u8 {
+    match crate::catalog::EFFECTS.iter().find(|effect| effect.id == mode) {
+        Some(effect) if effect.color => PAIR_TAG_SOLID,
+        _ => PAIR_TAG_RGB,
+    }
+}
 
 const PROFILE_TEMPLATE: &[u8] = include_bytes!("../templates/profile.bin");
 const SETTINGS_TEMPLATE: &[u8] = include_bytes!("../templates/settings.bin");
@@ -138,6 +151,48 @@ pub fn build_profile(color: Rgb) -> Vec<u8> {
     frame[OFFSET_BASE_COLOR] = color.r;
     frame[OFFSET_BASE_COLOR + 1] = color.g;
     frame[OFFSET_BASE_COLOR + 2] = color.b;
+    frame
+}
+
+/// Blue output relative to red and green, estimated by eye on a K500-B94.
+const BLUE_BALANCE: f64 = 0.35;
+
+/// Converts a screen colour to LED channel values.
+///
+/// The LEDs respond linearly while screen colours are gamma-encoded, and their blue
+/// is much stronger. Sent as is, any mixed colour looks washed out or bluish.
+pub fn led_color(color: Rgb) -> Rgb {
+    let linear = |value: u8| {
+        let v = f64::from(value) / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (linear(color.r), linear(color.g), linear(color.b));
+    let balanced = b * BLUE_BALANCE;
+    let peak = r.max(g).max(balanced);
+    if peak == 0.0 {
+        return Rgb::new(0, 0, 0);
+    }
+    // Weakening blue must not dim colours that are mostly blue.
+    let scale = r.max(g).max(b) / peak * 255.0;
+    let channel = |value: f64| (value * scale).round().clamp(0.0, 255.0) as u8;
+    Rgb::new(channel(r), channel(g), channel(balanced))
+}
+
+/// Profile frame with the colour stored for the effect that will be shown.
+///
+/// The `b8` block holds seven colours for each effect. Pair tag `0` selects the
+/// first of them, so the colour must be placed in the row of the active effect.
+pub fn build_effect_profile(mode: u8, color: Rgb) -> Vec<u8> {
+    let color = led_color(color);
+    let mut frame = build_profile(color);
+    if (1..=EFFECT_COUNT).contains(&mode) {
+        let offset = OFFSET_BASE_COLOR + EFFECT_COLORS_LEN * usize::from(mode - 1);
+        frame[offset..offset + 3].copy_from_slice(&[color.r, color.g, color.b]);
+    }
     frame
 }
 
@@ -215,7 +270,7 @@ pub fn build_commit(state: &[u8], lighting: &Lighting) -> Result<Vec<u8>, CoreEr
     commit[OFFSET_GAME_FLAG] = 0;
     commit[OFFSET_MODE] = lighting.mode;
     if let Some(offset) = packed_offset(lighting.mode) {
-        commit[offset - 1] = PAIR_TAG;
+        commit[offset - 1] = pair_tag(lighting.mode);
         commit[offset] = lighting.packed_speed_brightness();
     }
     Ok(commit)
@@ -268,7 +323,7 @@ pub fn matches_lighting(raw: &[u8], lighting: &Lighting) -> bool {
     match packed_offset(lighting.mode) {
         Some(offset) => {
             raw.len() > offset
-                && raw[offset - 1] == PAIR_TAG
+                && raw[offset - 1] == pair_tag(lighting.mode)
                 && raw[offset] == lighting.packed_speed_brightness()
         }
         None => true,
@@ -296,6 +351,41 @@ mod tests {
         assert_eq!(frame_from(SETTINGS_TEMPLATE).len(), FRAME_LEN);
         assert_eq!(&build_profile(Rgb::RED)[..3], &[0x06, 0x08, 0xb8]);
         assert_eq!(&build_settings()[..7], &[0x06, 0x04, 0xd4, 0x00, 0x40, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn screen_colours_are_converted_for_the_leds() {
+        for channel in 0..3 {
+            let mut pure = [0u8; 3];
+            pure[channel] = 255;
+            let [r, g, b] = pure;
+            assert_eq!(led_color(Rgb::new(r, g, b)), Rgb::new(r, g, b));
+        }
+        assert_eq!(led_color(Rgb::new(0, 0, 0)), Rgb::new(0, 0, 0));
+        // On a K500-B94 the unconverted value looked white, and `00FF20` already turquoise.
+        let green = led_color(Rgb::new(0x5B, 0xE3, 0x6B));
+        assert!(green.g > 180 && green.r < 32 && green.b < 16, "{green:?}");
+        // `FF4000` looked orange and `FF8000` yellow there: amber lies between them.
+        let amber = led_color(Rgb::new(0xFF, 0xB0, 0x3A));
+        assert!(amber.r == 255 && (0x40..0x80).contains(&amber.g) && amber.b < 8, "{amber:?}");
+    }
+
+    #[test]
+    fn colour_is_stored_in_the_row_of_the_active_effect() {
+        // Pure colours need no conversion.
+        let color = Rgb::new(0, 0, 255);
+        let template = frame_from(PROFILE_TEMPLATE);
+        for (mode, offset) in [(1u8, 29usize), (2, 50), (11, 239), (20, 428)] {
+            let frame = build_effect_profile(mode, color);
+            assert_eq!(frame[offset..offset + 3], [0, 0, 255], "effect {mode}");
+            for i in 0..FRAME_LEN {
+                if !(29..32).contains(&i) && !(offset..offset + 3).contains(&i) {
+                    assert_eq!(frame[i], template[i], "byte {i}");
+                }
+            }
+        }
+        assert_eq!(build_effect_profile(0, color), build_profile(color));
+        assert_eq!(build_effect_profile(21, color), build_profile(color));
     }
 
     #[test]
@@ -363,7 +453,7 @@ mod tests {
         assert_eq!(&commit[..5], &[0x06, 0x03, 0xb6, 0x00, 0x00]);
         assert_eq!(commit[OFFSET_GAME_FLAG], 0);
         assert_eq!(commit[OFFSET_MODE], 11);
-        assert_eq!(&commit[58..60], &[0x07, 0x33]);
+        assert_eq!(&commit[58..60], &[0x00, 0x33]);
         // Zero padding beyond the short read is allowed; everything inside the read must
         // match the state except the fields listed above.
         for i in 0..262usize {
@@ -384,7 +474,23 @@ mod tests {
         };
         let commit = build_commit(&SAMPLE_STATE[..262], &lighting).unwrap();
         assert_eq!(commit[OFFSET_MODE], 1);
-        assert_eq!(&commit[38..40], &[0x07, 0x32]);
+        assert_eq!(&commit[38..40], &[0x00, 0x32]);
+        assert!(matches_lighting(&commit_with_read_header(&commit), &lighting));
+    }
+
+    #[test]
+    fn rainbow_keeps_the_rgb_pair_tag() {
+        let lighting = Lighting {
+            mode: 3,
+            brightness: 3,
+            speed: 3,
+            color: Rgb::RED,
+        };
+        let commit = build_commit(&SAMPLE_STATE[..262], &lighting).unwrap();
+        assert_eq!(commit[OFFSET_MODE], 3);
+        assert_eq!(&commit[42..44], &[0x07, 0x33]);
+        assert_eq!(pair_tag(3), PAIR_TAG_RGB);
+        assert_eq!(pair_tag(1), PAIR_TAG_SOLID);
         assert!(matches_lighting(&commit_with_read_header(&commit), &lighting));
     }
 

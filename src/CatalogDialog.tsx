@@ -79,8 +79,7 @@ export function CatalogDialog({ open, devices, onClose }: Props) {
         </button>
       </div>
       <p className="models-lede">
-        Список моделей со страницы загрузок. Keylume управляет подсветкой проверенных клавиатур и моделей с пробной
-        поддержкой.
+        Keylume управляет подсветкой моделей из первых двух групп. Остальные он пока только узнаёт.
       </p>
       <div className="models-body">
         {GROUPS.map(({ tier, title }) => {

@@ -1,10 +1,11 @@
 import { useMemo, type CSSProperties } from "react";
 import type { Layout, Lighting } from "./api";
-import { PLANS, alphaFor, durationFor, keyGeom, lookFor } from "./effects";
+import { alphaFor, deskLight, durationFor, keyGeom, lookFor, motionOf, trimLayout, type EffectLight } from "./effects";
 
 /** Short legends for keys whose vendor label is too long for the keycap. */
 const LEGEND_OVERRIDES: Record<string, string> = {
   LShift: "Shift",
+  RShift: "Shift",
   LCtrl: "Ctrl",
   LWin: "Win",
   LAlt: "Alt",
@@ -17,6 +18,14 @@ const LEGEND_OVERRIDES: Record<string, string> = {
   Up: "↑",
   Enter: "↵",
   PrtSc: "Prt",
+  SrcLock: "Scr",
+  ScrLock: "Scr",
+  ScrollLock: "Scr",
+  end: "End",
+  Pgup: "PgUp",
+  Delete: "Del",
+  Insert: "Ins",
+  CapsLock: "Caps",
   NumLock: "Num",
   "Num /": "/",
   "Num*": "*",
@@ -43,6 +52,7 @@ function keysWord(count: number): string {
 interface Props {
   layout: Layout;
   lighting: Lighting;
+  light: EffectLight;
   paused: boolean;
   label?: string;
 }
@@ -52,10 +62,10 @@ interface Props {
  * geometry, and the lighting layer follows the chosen effect, colour, brightness
  * and speed. Purely illustrative, so it is exposed as one image.
  */
-export function KeyboardPreview({ layout, lighting, paused, label }: Props) {
-  const plan = PLANS[lighting.mode];
-  const lit = lighting.mode >= 1 && plan !== undefined;
-  const anim = lit && plan ? plan.anim : "steady";
+export function KeyboardPreview({ layout: drawing, lighting, light, paused, label }: Props) {
+  const layout = useMemo(() => trimLayout(drawing), [drawing]);
+  const lit = lighting.mode >= 1 && light.plan !== undefined;
+  const anim = lit ? motionOf(light).anim : "steady";
   const alpha = lit ? alphaFor(lighting.brightness) : 0;
   const duration = durationFor(lighting.speed);
   const geoms = useMemo(() => layout.keys.map((key) => keyGeom(key, layout)), [layout]);
@@ -63,6 +73,7 @@ export function KeyboardPreview({ layout, lighting, paused, label }: Props) {
   const rootStyle = {
     "--dur": `${duration}s`,
     "--lit-alpha": alpha,
+    "--ratio": (layout.width / layout.height).toFixed(4),
   } as CSSProperties;
 
   return (
@@ -75,14 +86,15 @@ export function KeyboardPreview({ layout, lighting, paused, label }: Props) {
       tabIndex={0}
       aria-label={`Раскладка ${label ?? layout.device}, ${layout.keys.length} ${keysWord(layout.keys.length)}`}
     >
+      <div className="desk-light" style={{ background: deskLight(light) }} aria-hidden="true" />
       <div className="chassis">
         <div className="keys" style={{ aspectRatio: `${layout.width} / ${layout.height}` }}>
           {layout.keys.map((key, index) => {
             const text = legendFor(key.label);
-            const look = lookFor(plan, geoms[index], lighting.color, duration);
+            const look = lookFor(light, geoms[index], duration);
             const fit = Math.max(
-              1.45,
-              Math.min(key.h * 0.5, (key.w - 4) / (text.length * 0.6)) * (100 / layout.width),
+              1.2,
+              Math.min(key.h * 0.5, (key.w - 4) / (text.length * 0.66)) * (100 / layout.width),
             );
             const style = {
               left: `${(key.x / layout.width) * 100}%`,

@@ -128,6 +128,9 @@ pub struct DetectedDevice {
     pub catalog_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Effects reported for this keyboard, when narrower than the protocol's list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effect_ids: Option<Vec<u8>>,
 }
 
 fn default_support() -> SupportTier {
