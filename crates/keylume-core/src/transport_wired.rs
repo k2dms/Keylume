@@ -1,21 +1,29 @@
 //! HID drivers for protocols that use a single control collection:
-//! 258a:013b / 258a:002a, KT68 and the magnetic K500-M61 / K500-M81.
+//! 258a:013b / 258a:002a, KT68, the magnetic K500-M61 / K500-M81, K500F-B81W
+//! and K600-B82W.
 
 use std::thread::sleep;
 use std::time::Duration;
 
 use hidapi::{HidApi, HidDevice};
 
-use crate::driver::{KeyboardSession, ProtocolSpec, SPEC_002A, SPEC_013B, SPEC_KT68, SPEC_WITMOD};
+use crate::driver::{
+    KeyboardSession, ProtocolSpec, SPEC_002A, SPEC_013B, SPEC_EVISION, SPEC_KT68, SPEC_WITMOD,
+    SPEC_YC3121,
+};
 use crate::error::CoreError;
 use crate::protocol_010c::FeatureIo;
 use crate::protocol_byk901::{self, SessionByk901, Variant};
+use crate::protocol_evision::{self, SessionEvision};
 use crate::protocol_kt68::{self, SessionKt68};
 use crate::protocol_witmod::{self, ReportIo, SessionWitmod, PACKET_LEN};
+use crate::protocol_yc3121::{self, SessionYc3121};
 use crate::transport::{hid_error, open_path, scan_interfaces, HidInterface, KeyboardDriver};
 
 const VENDOR_PAGES: std::ops::RangeInclusive<u16> = 0xFF00..=0xFFFF;
 const WITMOD_INTERFACE: i32 = 3;
+const EVISION_COLLECTION: (u16, u16) = (0xFF1C, 0x92);
+const YC3121_COLLECTION: (u16, u16) = (0xFFFF, 2);
 
 type WriteCheck = fn(&[u8]) -> Result<(), CoreError>;
 
@@ -40,12 +48,16 @@ impl FeatureIo for CheckedFeatures {
     }
 }
 
-struct WitmodReports(HidDevice);
+/// Interrupt reports restricted to the allowlist of one protocol.
+struct CheckedReports {
+    device: HidDevice,
+    check: WriteCheck,
+}
 
-impl ReportIo for WitmodReports {
+impl ReportIo for CheckedReports {
     fn write(&mut self, packet: &[u8]) -> Result<(), CoreError> {
-        protocol_witmod::assert_safe_write(packet)?;
-        let written = self.0.write(packet).map_err(hid_error)?;
+        (self.check)(packet)?;
+        let written = self.device.write(packet).map_err(hid_error)?;
         if written < packet.len() {
             return Err(CoreError::Hid(format!("записано {written} байт")));
         }
@@ -55,7 +67,7 @@ impl ReportIo for WitmodReports {
     fn read(&mut self, timeout: Duration) -> Result<Option<Vec<u8>>, CoreError> {
         let mut buffer = [0u8; PACKET_LEN];
         let n = self
-            .0
+            .device
             .read_timeout(&mut buffer, timeout.as_millis() as i32)
             .map_err(hid_error)?;
         Ok((n > 0).then(|| buffer[..n].to_vec()))
@@ -103,6 +115,8 @@ pub struct Driver013b;
 pub struct Driver002a;
 pub struct DriverKt68;
 pub struct DriverWitmod;
+pub struct DriverEvision;
+pub struct DriverYc3121;
 
 impl KeyboardDriver for Driver013b {
     fn spec(&self) -> &'static ProtocolSpec {
@@ -178,9 +192,52 @@ impl KeyboardDriver for DriverWitmod {
         open_first(self, api, key, |interface, device| {
             Ok(Box::new(SessionWitmod::connect(
                 key.into(),
-                WitmodReports(device),
+                CheckedReports {
+                    device,
+                    check: protocol_witmod::assert_safe_write,
+                },
                 witmod_report_id(&interface.path),
             )?))
+        })
+    }
+}
+
+impl KeyboardDriver for DriverEvision {
+    fn spec(&self) -> &'static ProtocolSpec {
+        &SPEC_EVISION
+    }
+
+    fn accepts_interface(&self, interface: &HidInterface) -> bool {
+        (interface.usage_page, interface.usage) == EVISION_COLLECTION
+    }
+
+    fn open(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+        open_first(self, api, key, |_, device| {
+            let io = CheckedReports {
+                device,
+                check: protocol_evision::assert_safe_write,
+            };
+            Ok(Box::new(SessionEvision::connect(key.into(), io)?))
+        })
+    }
+}
+
+impl KeyboardDriver for DriverYc3121 {
+    fn spec(&self) -> &'static ProtocolSpec {
+        &SPEC_YC3121
+    }
+
+    fn accepts_interface(&self, interface: &HidInterface) -> bool {
+        (interface.usage_page, interface.usage) == YC3121_COLLECTION
+    }
+
+    fn open(&self, api: &HidApi, key: &str) -> Result<Box<dyn KeyboardSession>, CoreError> {
+        open_first(self, api, key, |_, device| {
+            let io = CheckedFeatures {
+                device,
+                check: protocol_yc3121::assert_safe_write,
+            };
+            Ok(Box::new(SessionYc3121::connect(key.into(), io)?))
         })
     }
 }
@@ -214,6 +271,12 @@ mod tests {
         assert!(DriverWitmod.accepts_interface(&iface(0xFF1B, 1, 3, "")));
         assert!(!DriverWitmod.accepts_interface(&iface(0xFF1B, 1, 1, "")));
         assert!(!DriverWitmod.accepts_interface(&iface(1, 6, 3, "")));
+        assert!(DriverEvision.accepts_interface(&iface(0xFF1C, 0x92, 1, "")));
+        assert!(!DriverEvision.accepts_interface(&iface(0xFF1C, 1, 1, "")));
+        assert!(!DriverEvision.accepts_interface(&iface(1, 6, 0, "")));
+        assert!(DriverYc3121.accepts_interface(&iface(0xFFFF, 2, 2, "")));
+        assert!(!DriverYc3121.accepts_interface(&iface(0xFFFF, 1, 1, "")));
+        assert!(!DriverYc3121.accepts_interface(&iface(1, 6, 0, "")));
     }
 
     #[test]

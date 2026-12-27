@@ -12,8 +12,10 @@ pub const PID_013B: u16 = 0x013B;
 pub const PID_002A: u16 = 0x002A;
 pub const VID_APPLE: u16 = 0x05AC;
 pub const PID_K7: u16 = 0x024F;
-pub const VID_K600T: u16 = 0x3151;
-pub const PID_K600T: u16 = 0x4015;
+pub const VID_K600: u16 = 0x3151;
+pub const PID_K600: u16 = 0x4015;
+pub const VID_EVISION: u16 = 0x320F;
+pub const PID_K500F_B81W: u16 = 0x511B;
 pub const VID_RAID68: u16 = 0x2E3C;
 pub const PID_RAID68: u16 = 0xC365;
 
@@ -53,6 +55,8 @@ const NOTE_KG98: &str = "Проводное подключение, пробна
 const NOTE_BYK901: &str = "Подключение по USB-кабелю, белая подсветка без выбора цвета. Модель нужно выбрать вручную: клавиатура её не сообщает. На устройстве не проверялось.";
 const NOTE_MAGNETIC: &str = "Магнитные переключатели, подключение по USB-кабелю. Поддерживается только подсветка; модель определяется по ответу клавиатуры. На устройстве не проверялось.";
 const NOTE_KT68: &str = "Подключение по USB-кабелю. Подсветка, изменённая сочетаниями с Fn, в Keylume не видна. На устройстве не проверялось.";
+const NOTE_EVISION: &str = "Подключение по USB-кабелю. Меняется подсветка активного профиля клавиатуры. На устройстве не проверялось.";
+const NOTE_K600: &str = "Подключение по USB-кабелю. Модель определяется по номеру устройства из официального драйвера; приёмник 2,4 ГГц не поддерживается. На устройстве не проверялось.";
 const NOTE_UNKNOWN: &str = "Есть в официальном магазине или на странице загрузок; протокол не подтверждён.";
 
 /// Machenike keyboards from the official download catalog, the global store list,
@@ -60,7 +64,7 @@ const NOTE_UNKNOWN: &str = "Есть в официальном магазине 
 pub const DEVICES: &[CatalogDevice] = &[
     CatalogDevice { id: "k500-b94", brand: "Machenike", model: "K500-B94", support: SupportTier::Verified, protocol: "Sinowealth 258a:0049", keys: 95, note: NOTE_VERIFIED, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b94") },
     CatalogDevice { id: "sinowealth-258a0049", brand: "Sinowealth", model: "Gaming Keyboard 258a:0049", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 0, note: NOTE_0049, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: None },
-    CatalogDevice { id: "k500-b61", brand: "Machenike", model: "K500-B61", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:0049", keys: 61, note: "Официальный драйвер недоступен для скачивания; протокол не подтверждён. Только каталог.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b61") },
+    CatalogDevice { id: "k500-b61", brand: "Machenike", model: "K500-B61", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 61, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b61") },
     CatalogDevice { id: "k500-b61w", brand: "Machenike", model: "K500-B61W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 63, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b61w") },
     CatalogDevice { id: "k500-b68", brand: "Machenike", model: "K500-B68", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 69, note: NOTE_0049_DRIVER, vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b68") },
     CatalogDevice { id: "k500-b84w", brand: "Machenike", model: "K500-B84W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 84, note: "VID/PID 258a:0049 подтверждены официальным Cfg.ini. На этой модели ещё не проверялось.", vid: Some(VID_SINOWEALTH), pid: Some(PID_0049), layout_id: Some("k500-b84w") },
@@ -94,7 +98,7 @@ pub const DEVICES: &[CatalogDevice] = &[
     CatalogDevice { id: "air50", brand: "Machenike", model: "Air50", support: SupportTier::Cataloged, protocol: "см. Air50-B84W", keys: 84, note: "В магазине как Air50 / Air50-B84. Живая поддержка только если плата отвечает как 258a:0049.", vid: None, pid: None, layout_id: Some("air50-b84w") },
     CatalogDevice { id: "k1", brand: "Machenike", model: "K1", support: SupportTier::Cataloged, protocol: "0C45:5004", keys: 104, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x0C45), pid: Some(0x5004), layout_id: None },
     CatalogDevice { id: "k600", brand: "Machenike", model: "K600", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
-    CatalogDevice { id: "k600-b82w", brand: "Machenike", model: "K600-B82W", support: SupportTier::Cataloged, protocol: "3151:4015", keys: 82, note: "Официальный драйвер использует отдельный протокол 3151. Запись не выполняется.", vid: Some(0x3151), pid: Some(0x4015), layout_id: None },
+    CatalogDevice { id: "k600-b82w", brand: "Machenike", model: "K600-B82W", support: SupportTier::Experimental, protocol: "3151:4015", keys: 82, note: NOTE_K600, vid: Some(VID_K600), pid: Some(PID_K600), layout_id: Some("k600-b82w") },
     CatalogDevice { id: "k600e", brand: "Machenike", model: "K600E", support: SupportTier::Cataloged, protocol: "см. K600E-B87W", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: Some("k600e-b87w") },
     CatalogDevice { id: "k600g-b97w", brand: "Machenike", model: "K600G-B97W", support: SupportTier::Experimental, protocol: "Sinowealth 258a:0049", keys: 97, note: NOTE_0049_DRIVER, vid: Some(0x258A), pid: Some(0x0049), layout_id: Some("k600g-b97w") },
     CatalogDevice { id: "k600s", brand: "Machenike", model: "K600S", support: SupportTier::Cataloged, protocol: "не реализован", keys: 0, note: NOTE_UNKNOWN, vid: None, pid: None, layout_id: None },
@@ -114,9 +118,9 @@ pub const DEVICES: &[CatalogDevice] = &[
     CatalogDevice { id: "k500-b94-abnt2", brand: "Machenike", model: "K500-B94 ABNT2", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:0049", keys: 95, note: "Тот же идентификатор, что у K500-B94; подключённая клавиатура определяется как K500-B94.", vid: Some(0x258A), pid: Some(0x0049), layout_id: None },
     CatalogDevice { id: "k500f-b81-rgb", brand: "Machenike", model: "K500F-B81 Wired RGB", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 82, note: "Формат записи подсветки отличается от реализованного протокола 258a:010C. Только каталог.", vid: Some(0x258A), pid: Some(0x010C), layout_id: None },
     CatalogDevice { id: "k500f-b81-white", brand: "Machenike", model: "K500F-B81 Wired White", support: SupportTier::Experimental, protocol: "Sinowealth 258a:002A", keys: 82, note: NOTE_BYK901, vid: Some(0x258A), pid: Some(0x002A), layout_id: Some("k500f-b81-white") },
-    CatalogDevice { id: "k500f-b81w", brand: "Machenike", model: "K500F-B81W Tri-Mode", support: SupportTier::Cataloged, protocol: "320F:511B", keys: 81, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x320F), pid: Some(0x511B), layout_id: None },
+    CatalogDevice { id: "k500f-b81w", brand: "Machenike", model: "K500F-B81W Tri-Mode", support: SupportTier::Experimental, protocol: "320F:511B", keys: 81, note: NOTE_EVISION, vid: Some(VID_EVISION), pid: Some(PID_K500F_B81W), layout_id: Some("k500f-b81w") },
     CatalogDevice { id: "k500f-b94w", brand: "Machenike", model: "K500F-B94W", support: SupportTier::Cataloged, protocol: "Sinowealth 258a:010C", keys: 94, note: "Официальный драйвер не подтверждает чтение таблицы цветов. Только каталог.", vid: Some(0x258A), pid: Some(0x010C), layout_id: None },
-    CatalogDevice { id: "kt68-smart-screen", brand: "Machenike", model: "KT68 Smart Screen", support: SupportTier::Cataloged, protocol: "0C45:8006", keys: 69, note: "Отдельный протокол официального драйвера не реализован. Только каталог.", vid: Some(0x0C45), pid: Some(0x8006), layout_id: None },
+    CatalogDevice { id: "kt68-smart-screen", brand: "Machenike", model: "KT68 Smart Screen", support: SupportTier::Cataloged, protocol: "0C45:8006", keys: 69, note: "Официальное приложение и прошивка указывают разные USB ID; модель нельзя надёжно определить. Только каталог.", vid: Some(0x0C45), pid: Some(0x8006), layout_id: None },
 ];
 
 pub const VERIFIED_LAYOUT_ID: &str = "k500-b94";
@@ -165,6 +169,8 @@ pub const LAYOUT_IDS: &[&str] = &[
     "k500-m81",
     "kt68",
     "k600g-b97w",
+    "k500f-b81w",
+    "k600-b82w",
 ];
 
 /// USB IDs that Keylume may notice during scan.
@@ -174,7 +180,6 @@ pub const SCAN_IDS: &[(u16, u16)] = &[
     (VID_SINOWEALTH, PID_013B),
     (VID_SINOWEALTH, PID_002A),
     (VID_APPLE, PID_K7),
-    (VID_K600T, PID_K600T),
     (VID_RAID68, PID_RAID68),
 ];
 
@@ -201,7 +206,6 @@ pub fn protocol_family(vid: u16, pid: u16) -> &'static str {
         return spec.family;
     }
     match (vid, pid) {
-        (VID_K600T, PID_K600T) => "k600t-3151-4015",
         (VID_RAID68, PID_RAID68) => "raid68-2e3c-c365",
         _ => "unknown",
     }
@@ -275,6 +279,8 @@ pub fn layout(id: &str) -> Option<Layout> {
         "k500-m81" => include_str!("../assets/layout-k500-m81.json"),
         "kt68" => include_str!("../assets/layout-kt68.json"),
         "k600g-b97w" => include_str!("../assets/layout-k600g-b97w.json"),
+        "k500f-b81w" => include_str!("../assets/layout-k500f-b81w.json"),
+        "k600-b82w" => include_str!("../assets/layout-k600-b82w.json"),
         _ => return None,
     };
     serde_json::from_str(json).ok()
@@ -338,7 +344,6 @@ mod tests {
         for &(vid, pid) in &[
             (0x0C45, 0x8009),
             (0x0C45, 0x5004),
-            (VID_K600T, PID_K600T),
             (VID_RAID68, PID_RAID68),
         ] {
             assert!(!is_writable_family(vid, pid), "{vid:04x}:{pid:04x}");
@@ -359,13 +364,10 @@ mod tests {
     #[test]
     fn remaining_unconfirmed_models_stay_catalog_only() {
         for id in [
-            "k500-b61",
             "k500-b94-abnt2",
             "k1",
             "k500f-b81-rgb",
-            "k500f-b81w",
             "k500f-b94w",
-            "k600-b82w",
             "k600g",
             "kt68-smart-screen",
             "kt84",
@@ -414,6 +416,8 @@ mod tests {
             ("k500-m81", 81),
             ("kt68", 68),
             ("k600g-b97w", 97),
+            ("k500f-b81w", 81),
+            ("k600-b82w", 82),
         ] {
             let layout = layout(id).unwrap_or_else(|| panic!("missing layout {id}"));
             assert_eq!(layout.keys.len(), keys, "{id}");
