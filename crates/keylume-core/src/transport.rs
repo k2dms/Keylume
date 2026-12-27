@@ -905,6 +905,18 @@ mod selection_tests {
     }
 
     #[test]
+    fn linux_udev_rule_covers_exactly_the_writable_keyboards() {
+        let rules = include_str!("../../../packaging/linux/60-keylume.rules");
+        let rules: Vec<&str> = rules.lines().filter(|l| l.starts_with("SUBSYSTEM")).collect();
+        let ids: Vec<_> = DRIVERS.iter().flat_map(|d| d.spec().usb_ids).collect();
+        assert_eq!(rules.len(), ids.len());
+        for (vid, pid) in ids {
+            let id = format!(r#"ATTRS{{idVendor}}=="{vid:04x}", ATTRS{{idProduct}}=="{pid:04x}""#);
+            assert!(rules.iter().any(|rule| rule.contains(&id)), "{id}");
+        }
+    }
+
+    #[test]
     fn selects_protocol_specific_collections() {
         assert!(Driver0049.accepts_interface(&iface(0x258A, 0x0049, "a", 0xFF00, 0)));
         assert!(Driver0049.accepts_interface(&iface(0x258A, 0x0049, "a", 0xFF00, 1)));

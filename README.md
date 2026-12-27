@@ -16,12 +16,20 @@ Keylume — настольное приложение для подсветки 
 
 Предпросмотр рисует только раскладки из официальной геометрии. Если рисунка нет, Keylume не дорисовывает клавиши.
 
-## Требования
+## Установка
 
-- Windows 10/11
+Установщики собирает GitHub Actions, готовые версии публикуются на странице [Releases](https://github.com/k2dms/Keylume/releases). Проверялась только версия для Windows; сборки для Linux и macOS экспериментальные, с клавиатурами на этих системах их не проверяли.
+
+- **Windows 10/11** — файл `.exe`. Установщик не подписан, поэтому SmartScreen может показать предупреждение.
+- **Linux** — `.deb` или `.AppImage`. Пакет `.deb` сам добавляет правило udev для доступа к клавиатуре. Для AppImage скопируйте `60-keylume.rules` из релиза в `/etc/udev/rules.d/`, выполните `sudo udevadm control --reload-rules` и переподключите клавиатуру.
+- **macOS** — `.dmg` для Apple Silicon и Intel. Приложение не заверено Apple: первый запуск нужно разрешить в «Системных настройках» → «Конфиденциальность и безопасность». Там же может понадобиться включить для Keylume «Мониторинг ввода».
+
+## Требования для сборки
+
+- Windows 10/11, Linux или macOS
 - [Node.js](https://nodejs.org/) и npm
 - [Rust](https://rustup.rs/) (stable)
-- [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) (WebView2, MSVC)
+- [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) для своей системы (на Windows — WebView2 и MSVC)
 
 Закройте фирменную программу подсветки, пока Keylume работает с клавиатурой.
 
@@ -34,16 +42,24 @@ npm run tauri dev
 
 Окно приложения: `npm run tauri dev`. Страница Vite в браузере без оболочки Tauri к клавиатуре не подключается.
 
-## Сборка установщика NSIS
+## Сборка установщика
 
 ```bat
 npm install
 npm run tauri build
 ```
 
-Конфигурация собирает цель `nsis`. Готовый установщик появляется в `target/release/bundle/nsis/` (или в каталоге `CARGO_TARGET_DIR`, если он задан).
+На Windows собирается `nsis`, на Linux — `deb` и `appimage`, на macOS — `dmg`. Готовые файлы появляются в `target/release/bundle/` (или в каталоге `CARGO_TARGET_DIR`, если он задан).
 
 Фронтенд отдельно: `npm run build`.
+
+## Выпуск версии
+
+1. Поставьте одинаковую версию в `src-tauri/tauri.conf.json`, `package.json` и `Cargo.toml`, обновите `Cargo.lock` и `package-lock.json`.
+2. После слияния в `main` отправьте тег, например `git tag v0.1.0` и `git push origin v0.1.0`.
+3. Workflow `Release` соберёт установщики для трёх систем и создаст черновик релиза с контрольными суммами. Проверьте его и опубликуйте вручную.
+
+Каждый pull request и `main` проверяет workflow `CI`: типы, сборка интерфейса, clippy и тесты на трёх системах.
 
 ## CLI
 
