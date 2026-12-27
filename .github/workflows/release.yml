@@ -130,8 +130,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp packaging/linux/60-keylume.rules files/
-          cd files
+          mkdir assets
+          # The Linux files arrive in a folder per package type.
+          find files -type f -exec cp -t assets {} +
+          cp packaging/linux/60-keylume.rules assets/
+          cd assets
           sha256sum -- * > SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
             --draft --verify-tag --title "Keylume $GITHUB_REF_NAME" --generate-notes -- *
