@@ -1,0 +1,267 @@
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: 0;
+  padding: var(--space-xs) var(--space-lg) var(--space-md);
+  overflow: hidden;
+  color: var(--color-stage-ink);
+}
+
+.stage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-xs) var(--space-lg);
+}
+
+.stage-title {
+  font-size: var(--text-title);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.stage-state {
+  color: var(--color-stage-muted);
+}
+
+.stage-notice {
+  color: var(--color-accent);
+}
+
+.stage-titles {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.stage-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.layout-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--color-stage-muted);
+}
+
+/* The board takes the largest size that fits the space left on the stage. */
+.stage-well {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 220px;
+  container-type: size;
+}
+
+.kb {
+  position: relative;
+  width: min(100cqw, 92cqh * var(--ratio), 1080px);
+}
+
+.kb:focus-visible {
+  outline-offset: 6px;
+}
+
+/* Light the keys throw on the desk. It follows effects that change the whole board at once. */
+.desk-light {
+  position: absolute;
+  inset: 30% -5% -14%;
+  border-radius: 40%;
+  opacity: calc(var(--lit-alpha) * 0.72);
+  filter: blur(40px);
+  animation-duration: var(--dur);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  pointer-events: none;
+  --peak: 0.72;
+}
+
+.kb[data-anim="breathe"] .desk-light {
+  animation-name: kb-breathe;
+}
+
+.kb[data-anim="flash"] .desk-light {
+  animation-name: kb-flash;
+}
+
+.kb.is-paused .desk-light,
+.kb:hover .desk-light,
+.kb:focus .desk-light {
+  animation-play-state: paused;
+}
+
+.chassis {
+  position: relative;
+  container-type: inline-size;
+  padding: 1.3%;
+  border-radius: var(--radius-lg);
+  background: var(--color-chassis);
+  box-shadow: 0 14px 30px var(--color-shadow);
+}
+
+.keys {
+  position: relative;
+  width: 100%;
+}
+
+.key {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 0.5cqw;
+  background: var(--color-key);
+  box-shadow: inset 0 -0.25cqw 0 var(--color-key-edge);
+}
+
+.key-lit {
+  position: absolute;
+  inset: 0;
+  background: var(--lit);
+  opacity: calc(var(--lit-alpha) * var(--peak));
+  animation-duration: var(--dur);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-delay: var(--delay);
+}
+
+.key-legend {
+  position: relative;
+  color: var(--color-legend);
+  font-size: var(--fs);
+  font-weight: 600;
+  line-height: 1;
+  text-shadow: 0 0 0.35cqw var(--color-key-edge), 0 0 0.35cqw var(--color-key-edge);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.kb[data-anim="breathe"] .key-lit {
+  animation-name: kb-breathe;
+}
+
+.kb[data-anim="flash"] .key-lit {
+  animation-name: kb-flash;
+}
+
+.kb[data-anim="twinkle"] .key-lit {
+  animation-name: kb-twinkle;
+}
+
+.kb[data-anim="wave"] .key-lit {
+  animation-name: kb-wave;
+}
+
+.kb[data-anim="sweep"] .key-lit {
+  animation-name: kb-sweep;
+  animation-timing-function: linear;
+}
+
+.kb[data-anim="stream"] .key-lit {
+  animation-name: kb-stream;
+  animation-timing-function: linear;
+}
+
+.kb[data-anim="hue"] .keys {
+  animation-name: kb-hue;
+  animation-duration: var(--dur);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.kb[data-power="off"] .key-lit,
+.kb[data-power="off"] .keys,
+.kb.is-paused .key-lit,
+.kb.is-paused .keys,
+.kb:hover .key-lit,
+.kb:hover .keys,
+.kb:focus .key-lit,
+.kb:focus .keys {
+  animation-play-state: paused;
+}
+
+.kb[data-power="off"] .key-lit,
+.kb[data-power="off"] .keys {
+  animation: none;
+}
+
+@keyframes kb-breathe {
+  0%,
+  100% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.18);
+  }
+  50% {
+    opacity: calc(var(--lit-alpha) * var(--peak));
+  }
+}
+
+@keyframes kb-flash {
+  0%,
+  68%,
+  100% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.1);
+  }
+  78%,
+  86% {
+    opacity: calc(var(--lit-alpha) * var(--peak));
+  }
+}
+
+@keyframes kb-twinkle {
+  0%,
+  100% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.08);
+  }
+  12% {
+    opacity: calc(var(--lit-alpha) * var(--peak));
+  }
+  30% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.55);
+  }
+  52% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.08);
+  }
+}
+
+@keyframes kb-wave {
+  0%,
+  100% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.16);
+  }
+  50% {
+    opacity: calc(var(--lit-alpha) * var(--peak));
+  }
+}
+
+@keyframes kb-sweep {
+  0%,
+  100% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.12);
+  }
+  50% {
+    opacity: calc(var(--lit-alpha) * var(--peak));
+  }
+}
+
+@keyframes kb-stream {
+  0%,
+  100% {
+    opacity: calc(var(--lit-alpha) * var(--peak) * 0.24);
+  }
+  42%,
+  58% {
+    opacity: calc(var(--lit-alpha) * var(--peak));
+  }
+}
+
+@keyframes kb-hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}

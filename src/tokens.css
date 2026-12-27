@@ -1,0 +1,68 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom "lighting desk" · redesign: full · scope: app · v2.0.0
+ * screen: a dark stage with the lit keyboard above a pale control desk · signature: the board throws its own light on the desk under it
+ * colour: ink-blue stage, cool steel console, one lamp yellow for the send button and the current selection · type: Bahnschrift, one family
+ * nav: top bar with the connected device · states: loading, empty, error, catalog-only, model not chosen, white-only, sent, not sent */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: R, twenty effect pictures compete with the board; kept small and static */
+/* Hallmark · waive 29 · the blurred light has the exact colours of the previewed keys and goes out with them · it shows what the keyboard does to the desk */
+:root {
+  --color-stage: oklch(24.5% 0.03 262);
+  --color-stage-2: oklch(30% 0.032 262);
+  --color-stage-3: oklch(36% 0.034 262);
+  --color-stage-rule: oklch(39% 0.032 262);
+  --color-stage-field: oklch(60% 0.03 258);
+  --color-stage-ink: oklch(95% 0.01 250);
+  --color-stage-muted: oklch(77% 0.022 255);
+
+  --color-desk: oklch(90.5% 0.012 245);
+  --color-desk-2: oklch(95.5% 0.008 245);
+  --color-desk-3: oklch(85.5% 0.015 245);
+  --color-desk-rule: oklch(78% 0.018 248);
+  --color-field: oklch(54% 0.026 255);
+  --color-ink: oklch(25% 0.032 262);
+  --color-muted: oklch(43% 0.028 258);
+
+  --color-accent: oklch(84% 0.16 88);
+  --color-accent-hover: oklch(88% 0.15 90);
+  --color-accent-press: oklch(79% 0.155 86);
+  --color-accent-ink: oklch(25% 0.032 262);
+
+  --color-focus: oklch(46% 0.14 258);
+  --color-focus-stage: oklch(84% 0.16 88);
+  --color-success: oklch(42% 0.095 155);
+  --color-warn: oklch(44% 0.09 70);
+  --color-error: oklch(45% 0.15 27);
+
+  --color-chassis: oklch(35% 0.022 260);
+  --color-key: oklch(19.5% 0.022 262);
+  --color-key-edge: oklch(14.5% 0.02 262);
+  --color-legend: oklch(97% 0.006 250);
+  --color-swatch-edge: oklch(25% 0.032 262 / 0.35);
+  --color-shadow: oklch(12% 0.02 262 / 0.5);
+  --color-scrim: oklch(16% 0.03 262 / 0.6);
+
+  --font-ui: "Bahnschrift", "DIN Alternate", "Segoe UI", sans-serif;
+  --text-label: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-body: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-title: 1.75rem;
+
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --control-h: 36px;
+}

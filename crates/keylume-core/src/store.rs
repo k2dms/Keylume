@@ -11,18 +11,10 @@ use crate::model::Lighting;
 
 pub const SLOT_COUNT: usize = 3;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Profiles {
     pub slots: [Option<Lighting>; SLOT_COUNT],
-}
-
-impl Default for Profiles {
-    fn default() -> Self {
-        Self {
-            slots: [None, None, None],
-        }
-    }
 }
 
 impl Profiles {
